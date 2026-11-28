@@ -36,8 +36,8 @@ test('only a committed spec that failed becomes an idea; a spec Scout wrote for 
     spec('features/orders/edit.spec.ts', 'Orders › edits a line', 'passed'),
   ]);
   assert.deepEqual(ideas.map((i) => i.title), ['Regression: Book an appointment › confirms the slot']);
-  assert.deepEqual(ideas[0].evidence, [{ path: 'core/booking.spec.ts', note: 'committed spec for Book an appointment › confirms the slot' }]);
-  assert.match(ideas[0].why, /core\/booking\.spec\.ts/);
+  assert.deepEqual(ideas[0].evidence, [{ path: 'e2e/scout/core/booking.spec.ts', note: 'committed spec for Book an appointment › confirms the slot' }]);
+  assert.match(ideas[0].why, /e2e\/scout\/core\/booking\.spec\.ts/);
 });
 
 test('a bug whose flow matches a committed spec names it, and that failure is not filed twice', () => {
@@ -48,7 +48,7 @@ test('a bug whose flow matches a committed spec names it, and that failure is no
   assert.equal(ideas.length, 1);
   assert.equal(ideas[0].title, 'Regression: Editing a line keeps the old price');
   assert.equal(ideas[0].confidence, 'high');
-  assert.deepEqual(ideas[0].evidence.map((e) => e.path), ['features/orders/edit.spec.ts']);
+  assert.deepEqual(ideas[0].evidence.map((e) => e.path), ['e2e/scout/features/orders/edit.spec.ts']);
   assert.doesNotMatch(ideas[0].suggestion, /No committed spec/);
 });
 
@@ -61,13 +61,13 @@ test('a bug whose flow no committed spec has is filed as uncovered, with the scr
       { flow: 'Something Scout made up', title: 'Made-up flow', steps: [] },
     ],
   );
-  assert.deepEqual(ideas.map((i) => i.title), ['Regression: Scheduling never reaches vehicle details', 'Regression: Made-up flow', 'Regression: Book an appointment › confirms the slot']);
+  assert.deepEqual(ideas.map((i) => i.title), ['Uncovered bug: Scheduling never reaches vehicle details', 'Uncovered bug: Made-up flow', 'Regression: Book an appointment › confirms the slot']);
   const [scratch, unknown] = ideas;
   assert.match(scratch.why, /No committed spec covers it/);
   assert.match(scratch.suggestion, /No committed spec covers this flow/);
-  assert.match(scratch.suggestion, /regression\/booking-details\.spec\.ts/);
+  assert.match(scratch.suggestion, /e2e\/scout\/regression\/booking-details\.spec\.ts/);
   assert.equal(scratch.confidence, 'medium');
-  assert.deepEqual(scratch.evidence.map((e) => e.path), ['regression/booking-details.spec.ts']);
+  assert.deepEqual(scratch.evidence.map((e) => e.path), ['e2e/scout/regression/booking-details.spec.ts']);
   assert.match(unknown.suggestion, /no test by that title/);
   assert.deepEqual(unknown.evidence, []);
 });

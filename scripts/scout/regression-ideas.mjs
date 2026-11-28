@@ -13,6 +13,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { loadTests, scopeOf } from './results.mjs';
 
 const out = process.env.SCOUT_OUT || 'scout-out';
+/** Playwright reports a spec's `file` relative to the Scout test folder (playwright.scout.config.ts); ideas name it as a repo path. */
+const SCOUT_DIR = 'e2e/scout';
+const repoPath = (file) => (String(file).startsWith(`${SCOUT_DIR}/`) ? String(file) : `${SCOUT_DIR}/${file}`);
 const runUrl = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`;
 const tests = loadTests(out) ?? [];
 const committed = tests.filter((t) => scopeOf(t) !== 'pr');
@@ -41,16 +44,17 @@ for (const b of bugs) {
   // The spec Scout ran for a flow nothing committed covers (its own scratch spec), so the title is traceable.
   const scratch = spec ? null : tests.find((t) => matches(flow, t));
   const steps = `Steps to reproduce:\n${(b.steps || []).map((s, i) => `${i + 1}. ${s}`).join('\n')}`;
-  const uncovered = `\n\nNo committed spec covers this flow (${flow ? `"${flow}"` : 'no flow named'}): ${scratch ? `Scout's own spec for this run was ${scratch.file}, which isn't in the repo` : "Scout's report has no test by that title"}. Write the spec before fixing it.`;
+  const uncovered = `\n\nNo committed spec covers this flow (${flow ? `"${flow}"` : 'no flow named'}): ${scratch ? `Scout's own spec for this run was ${repoPath(scratch.file)}, which isn't in the repo` : "Scout's report has no test by that title"}. Write the spec before fixing it.`;
   ideas.push({
-    title: `Regression: ${String(b.title || flow).slice(0, 100)}`,
+    // An uncovered bug isn't titled like a regression, so nobody takes its flow for a committed test to run.
+    title: `${spec ? 'Regression' : 'Uncovered bug'}: ${String(b.title || flow).slice(0, 100)}`,
     category: 'bug',
     impact: impact[b.severity] ?? 'high',
     effort: 'M',
     confidence: spec ? 'high' : 'medium',
-    why: `Scout's regression run on main found this. Expected: ${b.expected || 'see steps'}. Actual: ${b.actual || 'see steps'}.${spec ? ` Committed spec: ${spec.file} (${spec.title}).` : ' No committed spec covers it.'}`,
+    why: `Scout's regression run on main found this. Expected: ${b.expected || 'see steps'}. Actual: ${b.actual || 'see steps'}.${spec ? ` Committed spec: ${repoPath(spec.file)} (${spec.title}).` : ' No committed spec covers it.'}`,
     suggestion: `${steps}${spec ? '' : uncovered}\n\nEvidence: ${runUrl}`,
-    evidence: spec ? [{ path: spec.file, note: `committed spec for ${spec.title}` }] : scratch ? [{ path: scratch.file, note: "Scout's own spec for this run, not committed" }] : [],
+    evidence: spec ? [{ path: repoPath(spec.file), note: `committed spec for ${spec.title}` }] : scratch ? [{ path: repoPath(scratch.file), note: "Scout's own spec for this run, not committed" }] : [],
     fingerprint: `regression:${slug(flow || b.title)}`,
   });
 }
@@ -62,9 +66,9 @@ for (const t of failed) {
     impact: 'high',
     effort: 'M',
     confidence: 'medium',
-    why: `This committed flow (${t.file}) failed on main in Scout's regression run: ${t.error || 'no assertion message'}.`,
+    why: `This committed flow (${repoPath(t.file)}) failed on main in Scout's regression run: ${t.error || 'no assertion message'}.`,
     suggestion: `Steps that worked before the failure:\n${t.shots.map((a, i) => `${i + 1}. ${a.name}`).join('\n') || '(none recorded)'}\n\nWatch the run's video in Agent HQ (Missions → main health). Run: ${runUrl}`,
-    evidence: [{ path: t.file, note: `committed spec for ${t.title}` }],
+    evidence: [{ path: repoPath(t.file), note: `committed spec for ${t.title}` }],
     fingerprint: `regression:${slug(t.title)}`,
   });
 }
