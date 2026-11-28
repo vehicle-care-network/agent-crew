@@ -347,10 +347,13 @@ it has since 1.12.
 With Agent HQ, right before each Claude step the workflow asks HQ which model you chose for that agent (`hq.mjs model
 <agent>`, the **Models** card in HQ's Spend view) and uses it; with no choice saved, or HQ unreachable, the
 repo variable `AGENT_MODEL_<AGENT>` applies, then the workflow's default. Off GitHub Actions
-(`scripts/run/<agent>.sh`), the last fallback is the agent's entry in `scripts/run/models.default.json`, the
-one table of the crew's defaults; an agent missing from it stops the run. `hq.mjs model <agent> --default`
-prints the model by that whole order (HQ, then `AGENT_MODEL_<AGENT>` from the environment, then the table),
-and fails for an agent missing from the table; the sandbox runs use it, and a workflow can too in place of
+(`scripts/run/<agent>.sh`), the last fallback is the agent's entry in the repo's own
+`.github/agents/models.default.json` when it has one (`{ "bolt": "claude-opus-5-5", … }`; agents it leaves
+out keep the crew's default), then in `scripts/run/models.default.json`, the crew's table; an agent missing
+from both stops the run. A repo that shows its defaults somewhere (a settings page) can read that same file,
+so it keeps one table. `hq.mjs model <agent> --default` prints the model by that whole order (HQ, then
+`AGENT_MODEL_<AGENT>` from the environment, then the repo's table, then the crew's), and fails for an agent
+missing from both tables, or when the repo's file is not a valid JSON object; the sandbox runs use it, and a workflow can too in place of
 its own default. A change in HQ reaches the next
 run of every agent in every repo. Without an HQ, the variable is how you choose.
 
