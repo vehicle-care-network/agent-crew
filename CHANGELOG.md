@@ -3,6 +3,19 @@
 Callers pin `@v1`, which moves to each release. A release is a `VERSION` bump on `main`
 ([how](docs/reference.md#releasing-the-crew)).
 
+## 1.14.11
+
+- **A repo can own its default models (sandbox runs, every agent).** 1.14.10 put the defaults in one table, but
+  that table is the crew's (`scripts/run/models.default.json`, under the gitignored `.crew/`), so a repo
+  that shows the same defaults (agent-hq's Setup page, `lib/models.ts`) still kept a second copy, and
+  Bolt, asked to join the two, rightly stopped: nothing it could commit there reaches the crew.
+  `hq.mjs model <agent> --default` (which `pick_model` uses) now reads the repo's own
+  `.github/agents/models.default.json` before the crew's table, so the repo can keep the one table and
+  read it from its app too. An agent the repo's file leaves out keeps the crew's default; a repo with no
+  file sees no change. The order before the tables (HQ, then `AGENT_MODEL_<AGENT>`) is unchanged, an
+  agent missing from both tables still stops the run, and a repo file that isn't valid JSON, or isn't an
+  object of agent → model, now stops it with an error naming the file.
+
 ## 1.14.10
 
 - **The crew's default models live in one table (sandbox runs, every agent).** Each `scripts/run/<agent>.sh`
