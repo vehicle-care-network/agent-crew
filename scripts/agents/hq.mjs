@@ -10,7 +10,7 @@
  *   node .crew/scripts/agents/hq.mjs github-token                  # prints a token to push as the HQ App (Bolt, Patch)
  *   node .crew/scripts/agents/hq.mjs qa running|error              # Scout: the run started / broke before results (env PR_NUMBER, HEAD_SHA, RUN_URL; MISSION_ID for a smoke test)
  *   node .crew/scripts/agents/hq.mjs model <agent>                 # prints the model chosen for the agent in HQ (empty when none; never fails)
- *   node .crew/scripts/agents/hq.mjs model <agent> --default       # the same, else AGENT_MODEL_<AGENT>, else the crew's default in scripts/run/models.default.json (fails when none)
+ *   node .crew/scripts/agents/hq.mjs model <agent> --default       # the same, else AGENT_MODEL_<AGENT>, else the repo's .github/agents/models.default.json, else the crew's scripts/run/models.default.json (fails when none)
  *   node .crew/scripts/agents/hq.mjs specs-pull                    # Scout in a sandbox: the specs HQ kept from this PR's previous run (env PR_NUMBER) or for this saved smoke test (env SCENARIO_ID), into e2e/scout; prints the count
  *   node .crew/scripts/agents/hq.mjs fakes-pull <dir>              # Scout: the repo's fake services from HQ's Fakes page, one <name>.json each; prints the count (never fails)
  *   node .crew/scripts/agents/hq.mjs fake-post <fakeId> <file>     # Radar: the fake it drafted from the code
@@ -24,7 +24,7 @@
  * answer "nothing", Scout's check-in is skipped, ideas are listed in the run's summary, and anything that
  * belongs to a mission fails with what to set, since a mission only exists in HQ.
  */
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -44,23 +44,32 @@ async function idToken() {
   return (await res.json()).value;
 }
 
-// `model <agent> --default`: HQ's choice (or none), then AGENT_MODEL_<AGENT>, then the crew's one table of
-// defaults. Prints the model and exits; an agent missing from the table fails, so no run starts unpinned.
+// `model <agent> --default`: HQ's choice (or none), then AGENT_MODEL_<AGENT>, then the repo's own table of
+// defaults (.github/agents/models.default.json, when it has one), then the crew's. Prints the model and
+// exits; an agent missing from every table fails, so no run starts unpinned.
+const REPO_MODELS = '.github/agents/models.default.json';
 function printModel(agent, chosen) {
   if (rest[0] !== '--default') {
     process.stdout.write(chosen);
     process.exit(0);
   }
-  const table = new URL('../run/models.default.json', import.meta.url);
+  const crewTable = fileURLToPath(new URL('../run/models.default.json', import.meta.url));
   let model = chosen || process.env[`AGENT_MODEL_${String(agent).toUpperCase()}`] || '';
+  if (!model && existsSync(REPO_MODELS)) {
+    try {
+      model = String(JSON.parse(readFileSync(REPO_MODELS, 'utf8'))[agent] || '');
+    } catch {
+      fail(`${REPO_MODELS} is not valid JSON`);
+    }
+  }
   if (!model) {
     try {
-      model = String(JSON.parse(readFileSync(table, 'utf8'))[agent] || '');
+      model = String(JSON.parse(readFileSync(crewTable, 'utf8'))[agent] || '');
     } catch {
       // fall through: no default
     }
   }
-  if (!model) fail(`No default model for ${agent} in ${fileURLToPath(table)}`);
+  if (!model) fail(`No default model for ${agent} in ${REPO_MODELS} or ${crewTable}`);
   process.stdout.write(model);
   process.exit(0);
 }
