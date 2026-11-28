@@ -3,6 +3,20 @@
 Callers pin `@v1`, which moves to each release. A release is a `VERSION` bump on `main`
 ([how](docs/reference.md#releasing-the-crew)).
 
+## 1.14.12
+
+- **Regression ideas only name flows a mission can reproduce (Scout, regression and coverage runs on
+  main).** `regression-ideas.mjs` filed an idea for every failed test and every `bugs.json` entry, so a
+  failure in a spec Scout wrote for the run itself (`e2e/scout/regression/`, `pr-*`, `smoke/`), or a bug
+  whose `flow` matched no test, reached HQ titled like a committed test. HQ filed a Bolt mission for one
+  ("Book an appointment › scheduling page reaches the vehicle details step"), no committed spec had that
+  title, and Bolt rightly stopped. A failed test now becomes an idea only when its spec is committed
+  (`core/` or `features/`), and the idea names the spec by its repo path (`e2e/scout/core/…`) in `why`
+  and `evidence`. A bug is still filed, with the committed spec it matches in `evidence`; when none
+  matches, it is titled `Uncovered bug:` instead of `Regression:`, and its `why` and `suggestion` say no
+  committed spec covers it and name Scout's own spec for the flow, if it ran one. Scout's prompt
+  now asks for `flow` copied verbatim from the report.
+
 ## 1.14.11
 
 - **A repo can own its default models (sandbox runs, every agent).** 1.14.10 put the defaults in one table, but
