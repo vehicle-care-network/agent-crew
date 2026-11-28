@@ -56,11 +56,16 @@ function printModel(agent, chosen) {
   const crewTable = fileURLToPath(new URL('../run/models.default.json', import.meta.url));
   let model = chosen || process.env[`AGENT_MODEL_${String(agent).toUpperCase()}`] || '';
   if (!model && existsSync(REPO_MODELS)) {
+    let repoTable;
     try {
-      model = String(JSON.parse(readFileSync(REPO_MODELS, 'utf8'))[agent] || '');
+      repoTable = JSON.parse(readFileSync(REPO_MODELS, 'utf8'));
     } catch {
       fail(`${REPO_MODELS} is not valid JSON`);
     }
+    if (!repoTable || typeof repoTable !== 'object' || Array.isArray(repoTable)) {
+      fail(`${REPO_MODELS} is not a JSON object of agent → model`);
+    }
+    model = String(repoTable[agent] || '');
   }
   if (!model) {
     try {

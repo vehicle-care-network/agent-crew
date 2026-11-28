@@ -13,8 +13,8 @@ Callers pin `@v1`, which moves to each release. A release is a `VERSION` bump on
   `.github/agents/models.default.json` before the crew's table, so the repo can keep the one table and
   read it from its app too. An agent the repo's file leaves out keeps the crew's default; a repo with no
   file sees no change. The order before the tables (HQ, then `AGENT_MODEL_<AGENT>`) is unchanged, an
-  agent missing from both tables still stops the run, and a repo file that isn't valid JSON now stops it
-  with an error naming the file.
+  agent missing from both tables still stops the run, and a repo file that isn't valid JSON, or isn't an
+  object of agent → model, now stops it with an error naming the file.
 
 ## 1.14.10
 

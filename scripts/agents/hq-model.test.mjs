@@ -51,3 +51,11 @@ test("fails on a repo table that isn't valid JSON, naming it", () => {
   assert.equal(got.status, 1);
   assert.match(got.err, /\.github\/agents\/models\.default\.json is not valid JSON/);
 });
+
+test("fails on a repo table that is valid JSON but not an object, saying so", () => {
+  for (const body of ['null', '["claude-haiku-5-5"]', '"claude-haiku-5-5"']) {
+    const got = pick('bolt', { repoTable: body });
+    assert.equal(got.status, 1, body);
+    assert.match(got.err, /\.github\/agents\/models\.default\.json is not a JSON object of agent → model/, body);
+  }
+});

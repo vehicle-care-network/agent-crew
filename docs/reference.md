@@ -353,7 +353,7 @@ out keep the crew's default), then in `scripts/run/models.default.json`, the cre
 from both stops the run. A repo that shows its defaults somewhere (a settings page) can read that same file,
 so it keeps one table. `hq.mjs model <agent> --default` prints the model by that whole order (HQ, then
 `AGENT_MODEL_<AGENT>` from the environment, then the repo's table, then the crew's), and fails for an agent
-missing from both tables, or when the repo's file is not valid JSON; the sandbox runs use it, and a workflow can too in place of
+missing from both tables, or when the repo's file is not a valid JSON object; the sandbox runs use it, and a workflow can too in place of
 its own default. A change in HQ reaches the next
 run of every agent in every repo. Without an HQ, the variable is how you choose.
 
