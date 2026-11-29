@@ -187,6 +187,32 @@ load_pr() {
   [ "$(jq -r .head.repo.full_name pr.json)" = "$GITHUB_REPOSITORY" ] || die "$NAME only works on branches in this repository, not forks"
 }
 
+# ---- What earlier agents left on the mission
+# HQ sends `artifacts`: the documents the crew's defined agents (agents/README.md) produced earlier on this
+# mission, as a JSON list of { name, title, by, url }. Each lands in agent-in/<name>.md with an index in
+# agent-in/README.md, and `upstream_note` adds the line to the prompt that sends the agent to read them.
+# A document that can't be fetched fails the run: an agent that silently works without the plan it was
+# meant to follow is worse than a retry. agent-in/ is never committed.
+upstream_fetch() {
+  local list name title by url
+  list=$(param artifacts)
+  [ -n "$list" ] && [ "$(jq 'length' <<<"$list" 2>/dev/null || echo 0)" -gt 0 ] || return 0
+  mkdir -p agent-in .git/info
+  grep -qxF agent-in/ .git/info/exclude 2>/dev/null || echo agent-in/ >> .git/info/exclude
+  : > agent-in/README.md
+  while IFS=$'\t' read -r name title by url; do
+    [[ "$name" =~ ^[a-z][a-z0-9-]{1,29}$ ]] || { warn "Leaving out a document with the name '$name'"; continue; }
+    curl -fsSL --max-time 60 "$url" -o "agent-in/$name.md" || die "Couldn't fetch $by's $title from HQ"
+    printf -- '- `agent-in/%s.md`: %s, by %s\n' "$name" "$title" "$by" >> agent-in/README.md
+    say "Given $by's $title (agent-in/$name.md)"
+  done < <(jq -r '.[] | [.name, .title, .by, .url] | @tsv' <<<"$list")
+}
+# The prompt's line about them; empty when there are none.
+upstream_note() {
+  [ -s agent-in/README.md ] || return 0
+  printf 'Earlier agents on this mission left documents for you, listed in agent-in/README.md. Read them before you start: your brief says how they bind you ("Documents from earlier agents").\n'
+}
+
 # ---- Claude
 # The model you picked for this agent in HQ, else AGENT_MODEL_<AGENT>, else the crew's default for it in
 # scripts/run/models.default.json (the one place the crew's defaults live); `hq.mjs model --default` walks

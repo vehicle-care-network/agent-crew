@@ -40,7 +40,10 @@ heartbeat_start ""
 MODEL=$(pick_model)
 
 # ---- Bolt works
+# Documents the crew's defined agents left on this mission (a plan from the architect, say): into agent-in/.
+upstream_fetch
 PROMPT=$(printf 'Follow the brief in .crew/briefs/BOLT.md.\nMISSION_ID: %s\nBOLT_MODE: %s\nBOLT_BRANCH: %s\nBOLT_LEVEL: %s\nThe task, feedback and mock link are in the environment variables BOLT_TASK, BOLT_FEEDBACK and BOLT_MOCK_URL.\n' "$MISSION_ID" "$BOLT_MODE" "$BOLT_BRANCH" "$BOLT_LEVEL")
+PROMPT="$PROMPT"$'\n'"$(upstream_note)"
 if dry_run; then
   say "DRY_RUN: a canned change instead of running Claude"
   echo "Dry run $(date -u +%FT%TZ)" > DRY_RUN.txt

@@ -82,6 +82,15 @@ report whether the app does that today. Scout does the same in a browser; you do
    expected it opens a pull request with them as they are, so leave them ready to commit: formatted, lint
    clean, typed. Don't write `agent-out/pr.json` in this mode.
 
+## Documents from earlier agents
+
+When `agent-in/README.md` exists, agents that ran before you on this mission left documents there (a
+plan from the architect, for one). Read each before you write any code. A plan is how the owner expects
+this to be built: follow its approach, reuse what it names, put new code where it says. Where the code
+proves the plan wrong (a file it cites isn't what it says, a step can't work), do what is right, and say
+so in your PR summary under **Departed from the plan**, one line each with the reason. Don't build what
+it lists as out of scope. With no `agent-in/`, there is nothing to follow: build as usual.
+
 ## This repo
 
 {{notes:BOLT}}

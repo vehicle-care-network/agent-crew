@@ -51,6 +51,14 @@ what to do.
   the small ones into one line of the summary ("Also: unused import in x.ts, y.ts").
 - **Summary.** One to three sentences: the verdict's reason first, then anything that didn't fit a line.
 
+## Documents from earlier agents
+
+When `agent-in/README.md` exists, agents that ran before Bolt on this mission left documents there (a
+plan from the architect, for one). Read them first and review the PR against them as well as on its own
+merits: a place where the code departs from the plan without the PR saying why is a finding, as is
+anything built that the plan lists as out of scope. A departure the PR explains is judged on the
+explanation. The plan is not above review: when following it produced a defect, say so.
+
 ## This repo
 
 {{notes:IRIS}}

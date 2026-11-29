@@ -82,7 +82,10 @@ if [ "$PATCH_REASON" = qa ] && ! dry_run; then
 fi
 
 # ---- Patch fixes
+# Documents the crew's defined agents left on this mission (a plan from the architect, say): into agent-in/.
+upstream_fetch
 PROMPT=$(printf 'Follow the brief in .crew/briefs/PATCH.md.\nPR_NUMBER: %s\nPATCH_REASON: %s\nINSTRUCTIONS: %s\nMISSION_ID: %s\n' "$PR_NUMBER" "$PATCH_REASON" "$INSTRUCTIONS" "$MISSION_ID")
+PROMPT="$PROMPT"$'\n'"$(upstream_note)"
 if dry_run; then
   say "DRY_RUN: a canned change instead of running Claude"
   echo "Dry run $(date -u +%FT%TZ)" > DRY_RUN.txt

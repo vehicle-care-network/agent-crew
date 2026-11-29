@@ -25,6 +25,7 @@ runs:
       run: |
         rm -rf .crew && mkdir -p .crew
         cp -R "$CREW/scripts" "$CREW/briefs" "$CREW/scout" "$CREW/playwright.scout.config.ts" .crew/
+        if [ -d "$CREW/agents" ]; then cp -R "$CREW/agents" .crew/; fi
         # The crew is tooling, not part of any PR: keep it (and the agents' scratch folders) out of `git add -A`.
         mkdir -p .git/info
         printf '%s\n' .crew/ agent-out/ radar-out/ scout-out/ changed-files.txt >> .git/info/exclude

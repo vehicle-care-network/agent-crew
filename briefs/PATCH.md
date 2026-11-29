@@ -74,6 +74,12 @@ patterns in neighbouring code before changing code. Report progress to HQ in one
    round, so on a later round check the entries this PR already added (`gh pr diff "$PR_NUMBER"`): if
    your lesson corrects or repeats one of them, edit that entry in place instead of writing a new one.
 
+## Documents from earlier agents
+
+When `agent-in/README.md` exists, agents that ran before Bolt on this mission left documents there (a
+plan from the architect, for one). Read them before you change anything: your fix stays within the plan's
+approach unless the thing you were sent to fix is the plan's own mistake, and then your summary says so.
+
 ## This repo
 
 {{notes:PATCH}}
