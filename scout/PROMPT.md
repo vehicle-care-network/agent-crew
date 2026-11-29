@@ -127,7 +127,7 @@ eight things in fifteen. In particular:
 
    ```json
    [{
-     "flow": "<exact test title as in the report, e.g. Reschedule › moves the booking to the new slot>",
+     "flow": "<the failing test's title copied verbatim from the report, e.g. Reschedule › moves the booking to the new slot; never a title you made up>",
      "title": "Rescheduling keeps the old time on the booking",
      "severity": "critical | major | minor",
      "steps": ["Open /some/page", "Open the 10:00 booking for Jane Doe", "Click Reschedule, pick tomorrow 14:00, click Confirm"],
