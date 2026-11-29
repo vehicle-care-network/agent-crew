@@ -40,7 +40,9 @@ if [ "$MODE" = label ]; then
   exit 0
 fi
 
-MODEL=$(pick_model)
+# Diagnose and triage have their own model and effort in HQ (radar:diagnose, radar:triage); the rest are Radar's.
+case "$MODE" in diagnose|triage) MODEL_TASK="$MODE" ;; *) MODEL_TASK="" ;; esac
+MODEL=$(pick_model "$MODEL_TASK")
 RADAR_TASK=$(param task)
 export RADAR_MODE="$MODE" RADAR_TASK
 
