@@ -3,7 +3,7 @@
 Callers pin `@v1`, which moves to each release. A release is a `VERSION` bump on `main`
 ([how](docs/reference.md#releasing-the-crew)).
 
-## 1.14.13
+## 1.14.14
 
 - **A seed that needs another seed's documents no longer ends Scout's run.** Seeds run in file-name order,
   and `-` sorts before `.`, so `pr-294-timeline-move.mjs` (which `update()`s a mission) ran before
@@ -14,6 +14,21 @@ Callers pin `@v1`, which moves to each release. A release is a `VERSION` bump on
   seed once, then the ones that failed once more after all the others, and exits 1, naming them, only if one
   fails again. Scout's prompt now says a seed must
   create every document it touches with `set()`, never `update()` one another seed makes.
+
+## 1.14.13
+
+- **A wrong flow Scout wrote for the run goes back to Scout, not to Patch again (sandbox runs).** On
+  agent-hq, the only red flow on a correct PR was one Scout wrote for that run. Those specs live in HQ,
+  not the repo, and Scout's comment cuts each error short, so Patch couldn't read the failing
+  `toHaveCount` or change the flow. It could only say "Patch made no changes", and Shep's next step
+  for a wrong test is another Patch round, so the mission was stuck. On `qa` rounds `patch.sh` now pulls
+  Scout's specs for the PR (`hq.mjs specs-pull`) into `agent-out/scout-specs/`, which is never
+  committed. When Patch judges one of those flows wrong and the code right, it changes nothing and
+  writes `agent-out/flow-wrong.json` (`only`, `adjust`). `patch.sh` then reports
+  `{ type: "flowWrong", only, adjust, summary }` instead of a failure, so HQ can re-run Scout on those
+  flows with the adjustment (Scout's `only` + `adjust`, as "Adjust this flow" does). Scout still won't
+  loosen a check that hides a real failure. If HQ refuses that report, it gets the same "Patch made no
+  changes" failure as before. **HQ needs a matching change** before it can act on `flowWrong`.
 
 ## 1.14.12
 

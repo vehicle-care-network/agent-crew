@@ -82,7 +82,10 @@ How you steer Scout, from the most general to the most specific:
 - **Test plan** on the mission in HQ: what Scout makes sure of on every run of that PR (`plan`).
 - **Focus** on one run, from "Ask the crew" or `/scout <note>`.
 - **Adjust this flow** in HQ's evidence viewer: Scout rewrites one spec the way you say and runs it again
-  (`only` + `adjust`).
+  (`only` + `adjust`). Patch asks for the same when a QA round's red flow is one Scout wrote for the run
+  and the flow, not the code, is wrong: it changes nothing and reports `{ agent: "patch", type:
+  "flowWrong", only, adjust, summary }` (`only` one flow title per line, as Scout takes it), and HQ
+  re-runs Scout on those flows with that adjustment instead of sending Patch again.
 - **Keep this flow** in the evidence viewer: HQ commits one of Scout's specs to the PR's branch under
   `e2e/scout/features/<area>/`, with its seed, and adds a row to the area file. No agent involved.
 
