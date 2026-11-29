@@ -92,8 +92,15 @@ else
 fi
 
 # ---- Push the fixes and tell HQ
-# Patch's lesson from this failure joins the crew's lessons, so Bolt doesn't make it again.
-if [ -s agent-out/lesson.md ]; then printf '\n%s\n' "$(cat agent-out/lesson.md)" >> .github/agents/LESSONS.md; fi
+# Patch found Scout's own flow wrong, not the code (agent-out/flow-wrong.json, checked below). Decided
+# before the lesson, which would otherwise be a change to commit and hide the report.
+flow_wrong=
+if [ "$PATCH_REASON" = qa ] && jq -e '(.only | type == "array" and length > 0 and length <= 10 and all(type == "string" and length > 0 and (test("\n") | not))) and (.adjust | type == "string" and length > 0)' agent-out/flow-wrong.json >/dev/null 2>&1; then
+  flow_wrong=1
+fi
+# Patch's lesson from this failure joins the crew's lessons, so Bolt doesn't make it again. A wrong
+# flow of Scout's is no lesson for the code, so it has none.
+if [ -s agent-out/lesson.md ] && [ -z "$flow_wrong" ]; then printf '\n%s\n' "$(cat agent-out/lesson.md)" >> .github/agents/LESSONS.md; fi
 rm -rf agent-out/lesson.md
 git add -A
 # A merge with no file changes is still a commit worth pushing (it records the base as merged).
@@ -103,7 +110,7 @@ if [ ! -f .git/MERGE_HEAD ] && git diff --cached --quiet; then
   # The red flows are Scout's own and wrong, not the code: Patch can't change them (they live in HQ),
   # so HQ re-runs Scout on those flows with Patch's adjustment (Scout's `only` and `adjust`) instead of
   # sending Patch back. A HQ that refuses the report gets the failure below, as before.
-  if [ "$PATCH_REASON" = qa ] && jq -e '(.only | type == "array" and length > 0 and length <= 10 and all(type == "string" and length > 0)) and (.adjust | type == "string" and length > 0)' agent-out/flow-wrong.json >/dev/null 2>&1; then
+  if [ -n "$flow_wrong" ]; then
     FAIL_REASON="Patch made no changes: $(tr '\n' ' ' < agent-out/summary.md 2>/dev/null | head -c 360 || true)"
     say "Scout's own flow is wrong, not the code: asking HQ to re-run Scout on $(jq -r '.only | join("; ")' agent-out/flow-wrong.json)"
     hq_report "$(jq -c --arg s "$(head -c 1500 agent-out/summary.md 2>/dev/null || true)" '{agent:"patch",type:"flowWrong",only:(.only | join("\n")),adjust:(.adjust[0:2000]),summary:$s}' agent-out/flow-wrong.json)"
