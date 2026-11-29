@@ -70,7 +70,7 @@ patterns in neighbouring code before changing code. Report progress to HQ in one
 6. **For `build` and `qa`, write `agent-out/lesson.md`**: one bullet in the style of
    `.github/agents/LESSONS.md` (what broke, why, and the rule that prevents it), so the crew doesn't repeat
    it. Skip it if LESSONS.md already has that rule, and when you write `agent-out/flow-wrong.json`
-   (nothing in the code broke, so there is no lesson; the workflow drops one). The workflow adds it to LESSONS.md for you, once per
+   (nothing in the code broke, so there is no lesson; the workflow drops one when the round changed nothing else). The workflow adds it to LESSONS.md for you, once per
    round, so on a later round check the entries this PR already added (`gh pr diff "$PR_NUMBER"`): if
    your lesson corrects or repeats one of them, edit that entry in place instead of writing a new one.
 

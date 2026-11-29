@@ -93,9 +93,12 @@ fi
 
 # ---- Push the fixes and tell HQ
 # Patch found Scout's own flow wrong, not the code (agent-out/flow-wrong.json, checked below). Decided
-# before the lesson, which would otherwise be a change to commit and hide the report.
+# before the lesson, which would otherwise be a change to commit and hide the report. Only on a round
+# that changed nothing else: with a code change or a merge to commit, the report isn't sent, so the
+# lesson stays.
+git add -A
 flow_wrong=
-if [ "$PATCH_REASON" = qa ] && jq -e '(.only | type == "array" and length > 0 and length <= 10 and all(type == "string" and length > 0 and (test("\n") | not))) and (.adjust | type == "string" and length > 0)' agent-out/flow-wrong.json >/dev/null 2>&1; then
+if [ "$PATCH_REASON" = qa ] && [ ! -f .git/MERGE_HEAD ] && git diff --cached --quiet && jq -e '(.only | type == "array" and length > 0 and length <= 10 and all(type == "string" and length > 0 and (test("\n") | not))) and (.adjust | type == "string" and length > 0)' agent-out/flow-wrong.json >/dev/null 2>&1; then
   flow_wrong=1
 fi
 # Patch's lesson from this failure joins the crew's lessons, so Bolt doesn't make it again. A wrong
