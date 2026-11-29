@@ -357,8 +357,14 @@ missing from both tables, or when the repo's file is not a valid JSON object; th
 its own default. A change in HQ reaches the next
 run of every agent in every repo. Without an HQ, the variable is how you choose.
 
-On HQ's sandbox runs, `AGENT_EFFORT_<AGENT>` (`low`, `medium`, `high`, `xhigh` or `max`) sets the agent's
-effort level (`claude --effort`); unset, Claude uses its own default. The usage sent to HQ carries it as
+A task with its own choice in HQ is asked for by `<agent>:<task>`: Radar's diagnose and triage runs ask
+for `radar:diagnose` and `radar:triage` (`pick_model diagnose`), and HQ answers with that task's model and
+effort, its own default merged in. The fallbacks after HQ stay the plain agent's (`AGENT_MODEL_RADAR`,
+`radar` in the tables), and Radar's other modes ask for `radar` as before.
+
+On HQ's sandbox runs, the effort level (`claude --effort`) for such a task is HQ's (`hq.mjs effort
+<agent>:<task>`); otherwise, or when HQ has none, `AGENT_EFFORT_<AGENT>` (`low`, `medium`, `high`, `xhigh`
+or `max`) sets the agent's; unset, Claude uses its own default. The usage sent to HQ carries it as
 `effort` when set.
 
 ## Releasing the crew

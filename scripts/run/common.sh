@@ -191,14 +191,19 @@ load_pr() {
 # The model you picked for this agent in HQ, else AGENT_MODEL_<AGENT>, else the crew's default for it in
 # scripts/run/models.default.json (the one place the crew's defaults live); `hq.mjs model --default` walks
 # that order, as the workflows can too, and fails for an agent missing from the table.
+#   pick_model [task]   with a task (`pick_model diagnose`), HQ is asked for `<agent>:<task>`, which carries
+#                       that task's own default; the fallbacks after HQ stay the agent's.
 pick_model() {
-  local chosen
-  chosen=$(node "$HQ_MJS" model "$AGENT" --default) || die "No default model for $AGENT (see the error above)" >&2
+  local key="$AGENT${1:+:$1}" chosen
+  chosen=$(node "$HQ_MJS" model "$key" --default) || die "No default model for $AGENT (see the error above)" >&2
   echo "$chosen"
 }
-# The effort level set for this agent (AGENT_EFFORT_<AGENT>), else empty: Claude uses its own default.
+# The effort level for this agent: with a task (`pick_effort diagnose`), HQ's for `<agent>:<task>` first;
+# then AGENT_EFFORT_<AGENT>; else empty, and Claude uses its own default.
 pick_effort() {
-  local var="AGENT_EFFORT_$(tr '[:lower:]' '[:upper:]' <<<"$AGENT")"
+  local var="AGENT_EFFORT_$(tr '[:lower:]' '[:upper:]' <<<"$AGENT")" chosen=""
+  [ -n "${1:-}" ] && chosen=$(node "$HQ_MJS" effort "$AGENT:$1" || true)
+  [ -n "$chosen" ] && { echo "$chosen"; return; }
   case "${!var:-}" in
     "") ;;
     low|medium|high|xhigh|max) echo "${!var}" ;;
@@ -208,13 +213,15 @@ pick_effort() {
 # Runs Claude as claude-code-action would: `claude -p` with the brief, the model, a turn cap, the effort
 # level when one is set, and the allowed tools; keeps its stream as the execution file usage.mjs reads, and
 # reports the cost to HQ, with the effort (exported as AGENT_RUN_EFFORT, as Claude's init doesn't say it).
+# A script that picked its model for a task (`pick_model diagnose`) sets MODEL_TASK to it, so the effort is
+# that task's too.
 #   run_claude <task-for-spend> <prompt> <model> <max-turns> <allowed-tools> [more claude args...]
 # Never fails the script; CLAUDE_EXIT holds the exit code for the caller to judge.
 run_claude() {
   local task="$1" prompt="$2" model="$3" turns="$4" tools="$5"
   shift 5
   local effort
-  effort=$(pick_effort)
+  effort=$(pick_effort "${MODEL_TASK:-}")
   export AGENT_RUN_EFFORT="$effort"
   mkdir -p agent-out
   say "Claude: $model${effort:+, effort $effort}, up to $turns turns"

@@ -11,6 +11,9 @@
  *   node .crew/scripts/agents/hq.mjs qa running|error              # Scout: the run started / broke before results (env PR_NUMBER, HEAD_SHA, RUN_URL; MISSION_ID for a smoke test)
  *   node .crew/scripts/agents/hq.mjs model <agent>                 # prints the model chosen for the agent in HQ (empty when none; never fails)
  *   node .crew/scripts/agents/hq.mjs model <agent> --default       # the same, else AGENT_MODEL_<AGENT>, else the repo's .github/agents/models.default.json, else the crew's scripts/run/models.default.json (fails when none)
+ *   node .crew/scripts/agents/hq.mjs effort <agent>                # prints the effort level HQ sets for the agent (empty when none; never fails)
+ *     <agent> may name one of its tasks, `radar:diagnose`: HQ answers for that task (its own default merged in);
+ *     the fallbacks after HQ (AGENT_MODEL_<AGENT>, the tables) are the plain agent's.
  *   node .crew/scripts/agents/hq.mjs specs-pull                    # Scout in a sandbox: the specs HQ kept from this PR's previous run (env PR_NUMBER) or for this saved smoke test (env SCENARIO_ID), into e2e/scout; prints the count
  *   node .crew/scripts/agents/hq.mjs fakes-pull <dir>              # Scout: the repo's fake services from HQ's Fakes page, one <name>.json each; prints the count (never fails)
  *   node .crew/scripts/agents/hq.mjs fake-post <fakeId> <file>     # Radar: the fake it drafted from the code
@@ -48,7 +51,8 @@ async function idToken() {
 // defaults (.github/agents/models.default.json, when it has one), then the crew's. Prints the model and
 // exits; an agent missing from every table fails, so no run starts unpinned.
 const REPO_MODELS = '.github/agents/models.default.json';
-function printModel(agent, chosen) {
+function printModel(key, chosen) {
+  const agent = String(key).split(':')[0];
   if (rest[0] !== '--default') {
     process.stdout.write(chosen);
     process.exit(0);
@@ -93,6 +97,7 @@ async function post(path, body) {
 if (!hq) {
   // No Agent HQ: nothing to ask and nobody to tell.
   if (command === 'model') printModel(missionId, '');
+  if (command === 'effort') process.exit(0);
   if (command === 'ideas-known') {
     console.log('[]');
     process.exit(0);
@@ -120,12 +125,9 @@ if (!hq) {
   );
 }
 
-if (command === 'model') {
-  // The model you picked for this agent in HQ (Spend › Models). Prints nothing when none is saved or HQ
-  // can't be reached, so the workflow falls back to its repo variable and default. Never fails the job
-  // (except with --default, for an agent that has no default: see printModel).
-  const agent = missionId;
-  let model = '';
+// What HQ chose for an agent, or one of its tasks (`radar:diagnose`): { model, effort }, each '' when none is
+// saved, it isn't a valid value, or HQ can't be reached. Never fails.
+async function askHq(agent) {
   try {
     const { ACTIONS_ID_TOKEN_REQUEST_URL: url, ACTIONS_ID_TOKEN_REQUEST_TOKEN: token } = process.env;
     const oidc = await fetch(`${url}&audience=agent-hq`, { headers: { Authorization: `bearer ${token}` }, signal: AbortSignal.timeout(15000) });
@@ -135,13 +137,32 @@ if (command === 'model') {
       body: JSON.stringify({ agent }),
       signal: AbortSignal.timeout(15000),
     });
-    const chosen = res.ok ? String((await res.json()).model || '') : '';
-    if (/^claude-[a-z0-9-]+$/.test(chosen)) model = chosen;
+    const body = res.ok ? await res.json() : {};
+    const model = String(body.model || '');
+    const effort = String(body.effort || '');
+    return {
+      model: /^claude-[a-z0-9-]+$/.test(model) ? model : '',
+      effort: /^(low|medium|high|xhigh|max)$/.test(effort) ? effort : '',
+    };
   } catch {
-    // fall through: no choice
+    return { model: '', effort: '' };
   }
+}
+if (command === 'model') {
+  // The model you picked for this agent in HQ (Spend › Models). Prints nothing when none is saved or HQ
+  // can't be reached, so the workflow falls back to its repo variable and default. Never fails the job
+  // (except with --default, for an agent that has no default: see printModel).
+  const agent = missionId;
+  const { model } = await askHq(agent);
   console.error(`[AgentHq] Model from Agent HQ for ${agent}: ${model || 'none saved'}`);
   printModel(agent, model);
+}
+if (command === 'effort') {
+  // The effort level HQ sets for this agent or task, else nothing (AGENT_EFFORT_<AGENT> then applies).
+  const { effort } = await askHq(missionId);
+  console.error(`[AgentHq] Effort from Agent HQ for ${missionId}: ${effort || 'none saved'}`);
+  process.stdout.write(effort);
+  process.exit(0);
 }
 if (command === 'fakes-pull') {
   // The fakes kept for this repo in HQ (its Fakes page), for start-env.sh to run. The repo's own

@@ -3,6 +3,19 @@
 Callers pin `@v1`, which moves to each release. A release is a `VERSION` bump on `main`
 ([how](docs/reference.md#releasing-the-crew)).
 
+## 1.14.12
+
+- **Radar's diagnose and triage runs get their own model and effort from HQ (sandbox runs).** HQ already
+  keeps a choice per task (`radar:diagnose` defaults to `claude-opus-5-5` at effort `high`), but the crew
+  only ever asked HQ by agent (`radar`), so diagnose ran on Radar's Sonnet and HQ's effort was never read;
+  Bolt, asked in agent-hq to move diagnose to Opus, rightly stopped, since the rest was here.
+  `pick_model` and `pick_effort` now take an optional task (`pick_model diagnose`) and ask HQ for
+  `<agent>:<task>`; `radar.sh` does so for diagnose and triage, and its other modes still ask for `radar`.
+  `hq.mjs model` accepts the task key, and a new `hq.mjs effort <agent>[:<task>]` prints HQ's effort
+  (empty when none, or HQ is unreachable). HQ's effort wins over `AGENT_EFFORT_<AGENT>`, which stays the
+  fallback; the model fallbacks after HQ (`AGENT_MODEL_<AGENT>`, the tables) stay keyed by the plain agent.
+  Every other agent, and a run without HQ, sees no change.
+
 ## 1.14.11
 
 - **A repo can own its default models (sandbox runs, every agent).** 1.14.10 put the defaults in one table, but
