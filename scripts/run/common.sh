@@ -189,12 +189,13 @@ load_pr() {
 
 # ---- What earlier agents left on the mission
 # HQ sends `artifacts`: the documents the crew's defined agents (agents/README.md) produced earlier on this
-# mission, as a JSON list of { name, title, by, url }. Each lands in agent-in/<name>.md with an index in
+# mission, as a JSON list of { name, title, by, url, note }. Each lands in agent-in/<name>.md (with `note`,
+# the owner's answer to what the document asked, added under its own heading) with an index in
 # agent-in/README.md, and `upstream_note` adds the line to the prompt that sends the agent to read them.
 # A document that can't be fetched fails the run: an agent that silently works without the plan it was
 # meant to follow is worse than a retry. agent-in/ is never committed.
 upstream_fetch() {
-  local list name title by url
+  local list name title by url note
   list=$(param artifacts)
   [ -n "$list" ] && [ "$(jq 'length' <<<"$list" 2>/dev/null || echo 0)" -gt 0 ] || return 0
   mkdir -p agent-in .git/info
@@ -203,6 +204,9 @@ upstream_fetch() {
   while IFS=$'\t' read -r name title by url; do
     [[ "$name" =~ ^[a-z][a-z0-9-]{1,29}$ ]] || { warn "Leaving out a document with the name '$name'"; continue; }
     curl -fsSL --max-time 60 "$url" -o "agent-in/$name.md" || die "Couldn't fetch $by's $title from HQ"
+    # The owner's answer to the questions the document left open settles them for every agent after it.
+    note=$(jq -r --arg n "$name" '.[] | select(.name == $n) | .note // empty' <<<"$list")
+    [ -z "$note" ] || printf '\n\n## The owner'"'"'s answer\n\nThe owner read this document and answered what it left open. Their answer settles it:\n\n%s\n' "$note" >> "agent-in/$name.md"
     printf -- '- `agent-in/%s.md`: %s, by %s\n' "$name" "$title" "$by" >> agent-in/README.md
     say "Given $by's $title (agent-in/$name.md)"
   done < <(jq -r '.[] | [.name, .title, .by, .url] | @tsv' <<<"$list")
