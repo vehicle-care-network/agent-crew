@@ -67,6 +67,20 @@ cp -pR "$held/." . && rm -rf "$held"
 heartbeat_start ""
 MODEL=$(pick_model)
 
+# ---- Scout's own flows: the specs Scout wrote for this PR live in HQ, not in the repo, and its comment
+# quotes each error cut short, so Patch could not read the flow that failed. They go to
+# agent-out/scout-specs/ (never committed) for Patch to read, to tell a wrong flow from wrong code.
+if [ "$PATCH_REASON" = qa ] && ! dry_run; then
+  specs=$(mktemp -d)
+  if (cd "$specs" && node "$OLDPWD/$HQ_MJS" specs-pull >/dev/null) && [ -d "$specs/e2e/scout" ]; then
+    rm -rf agent-out/scout-specs && mv "$specs/e2e/scout" agent-out/scout-specs
+    say "Scout's own specs for this PR are in agent-out/scout-specs"
+  else
+    say "No specs from Scout's last run on this PR"
+  fi
+  rm -rf "$specs"
+fi
+
 # ---- Patch fixes
 PROMPT=$(printf 'Follow the brief in .crew/briefs/PATCH.md.\nPR_NUMBER: %s\nPATCH_REASON: %s\nINSTRUCTIONS: %s\nMISSION_ID: %s\n' "$PR_NUMBER" "$PATCH_REASON" "$INSTRUCTIONS" "$MISSION_ID")
 if dry_run; then
@@ -86,6 +100,16 @@ git add -A
 # With nothing to change, Patch's summary says why (often: the PR is right and the failure is elsewhere).
 # HQ gets that as the failure, not the bare line, so it doesn't send Patch back to the same PR.
 if [ ! -f .git/MERGE_HEAD ] && git diff --cached --quiet; then
+  # The red flows are Scout's own and wrong, not the code: Patch can't change them (they live in HQ),
+  # so HQ re-runs Scout on those flows with Patch's adjustment (Scout's `only` and `adjust`) instead of
+  # sending Patch back. A HQ that refuses the report gets the failure below, as before.
+  if [ "$PATCH_REASON" = qa ] && jq -e '(.only | type == "array" and length > 0 and length <= 10 and all(type == "string" and length > 0)) and (.adjust | type == "string" and length > 0)' agent-out/flow-wrong.json >/dev/null 2>&1; then
+    FAIL_REASON="Patch made no changes: $(tr '\n' ' ' < agent-out/summary.md 2>/dev/null | head -c 360 || true)"
+    say "Scout's own flow is wrong, not the code: asking HQ to re-run Scout on $(jq -r '.only | join("; ")' agent-out/flow-wrong.json)"
+    hq_report "$(jq -c --arg s "$(head -c 1500 agent-out/summary.md 2>/dev/null || true)" '{agent:"patch",type:"flowWrong",only:(.only | join("\n")),adjust:(.adjust[0:2000]),summary:$s}' agent-out/flow-wrong.json)"
+    say "Done."
+    exit 0
+  fi
   why=$(tr '\n' ' ' < agent-out/summary.md 2>/dev/null | head -c 360 || true)
   [ -z "$why" ] || FAIL_REASON="Patch made no changes: $why"
   die "${FAIL_REASON:-Patch made no changes}"
