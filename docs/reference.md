@@ -229,7 +229,7 @@ What differs from Actions, agent by agent:
   HQ (it reads HQ's own record of the last run, where `regression-due.mjs` reads GitHub's run list).
 - **Patch** amends a PR's description when Iris's point is about it: no agent may edit a description, so
   Patch writes the text to `agent-out/pr-amendment.md` and `patch.sh` posts it on the PR as a comment
-  starting `<!-- pr-amendment -->`. Iris reads those comments (from a bot or a repo member) as part of the
+  starting `<!-- pr-amendment -->`. Iris reads those comments (from the HQ App, `AGENT_HQ_BOT`, or a repo member) as part of the
   description, so the point clears. A round whose only fix is the amendment pushes nothing and reports
   `fixed`. On Actions, Patch's token can't comment, so this needs the sandbox.
 - Concurrency: HQ replaces a running Scout or Iris on the same PR with the new run and refuses a second

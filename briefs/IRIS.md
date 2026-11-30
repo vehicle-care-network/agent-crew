@@ -7,7 +7,7 @@ Read the repo's `CLAUDE.md`, `AGENTS.md` and `README.md` if present, `.github/ag
 the crew already made once), and the patterns in neighbouring code first. Then read the PR:
 `gh pr view "$PR_NUMBER"` and `gh pr diff "$PR_NUMBER"`. No agent may edit a PR's description, so Patch
 amends it with a comment instead; read those too, as part of the description, in order:
-`gh api --paginate repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments --jq '.[] | select((.body | startswith("<!-- pr-amendment -->")) and (.user.type == "Bot" or (.author_association | IN("OWNER","MEMBER","COLLABORATOR")))) | .body'`.
+`gh api --paginate repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments --jq '.[] | select((.body | startswith("<!-- pr-amendment -->")) and (.user.login == (($ENV.AGENT_HQ_BOT // "vcn-agent-hq") + "[bot]") or (.author_association | IN("OWNER","MEMBER","COLLABORATOR")))) | .body'`.
 A point you made about the description that an amendment answers is resolved: don't raise it again or
 ask for the description itself to change. On later rounds, also read your earlier reviews
 (`gh api repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/reviews`) and check whether each point was addressed.

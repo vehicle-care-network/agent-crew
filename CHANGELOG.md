@@ -10,7 +10,7 @@ Callers pin `@v1`, which moves to each release. A release is a `VERSION` bump on
   edit it, so it changed nothing, the round failed with "Patch made no changes" and the review never
   cleared. Patch now writes the missing text to `agent-out/pr-amendment.md`; `patch.sh` posts it on the
   PR as a comment starting `<!-- pr-amendment -->` and, when that was the only fix, reports `fixed`
-  without pushing. Iris reads those comments (from a bot or a repo member) as part of the description
+  without pushing. Iris reads those comments (from the HQ App or a repo member) as part of the description
   and treats the point as resolved.
 
 ## 1.14.14
