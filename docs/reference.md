@@ -106,6 +106,49 @@ account. Keep the probes few and read-only; they prove the service is serving, n
 
 The thin caller is `templates/probe/.github/workflows/scout-probe.yml`.
 
+### Unit and integration results
+
+HQ's Tests tab shows a repo's unit and integration tests only once the repo's own CI reports them (`POST
+/api/tests/results`); a repo that doesn't report shows none. `scripts/agents/test-results.mjs` does it:
+it reads the JSON report vitest or jest wrote, turns each test into a row (`describe › test`, its file
+from the repo root, passed or failed, seconds, the error's first line; skipped and todo tests are left
+out, and a file that failed with no failed test, because it failed to load or a
+hook threw, is one `error` row), and posts it with the job's OIDC token, in
+reports of up to 2000 tests. HQ takes the stage from the token: a `pull_request` run counts at its PR, a
+push to `release/*` at the release, a push to the default branch at main. Any other run is skipped. It
+never fails CI over HQ: no `AGENT_HQ_URL`, no results file, no token or a refusal is a warning (a 401
+means the job lacks `id-token: write`). Add a job like this to the repo's CI, one step per level:
+
+```yaml
+on:
+  pull_request:
+  push:
+    branches: [main, 'release/**']   # your default branch, and Rocket's release branches
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write                # the OIDC token HQ checks
+    steps:
+      - uses: actions/checkout@v7
+      - uses: vehicle-care-network/agent-crew@v1   # lays the crew into .crew/
+        id: crew
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ steps.crew.outputs.node }}
+      - run: npm ci
+      # vitest; for jest: npx jest --json --outputFile=unit-results.json
+      - run: npx vitest run --reporter=default --reporter=json --outputFile=unit-results.json
+      - run: node .crew/scripts/agents/test-results.mjs unit unit-results.json
+        if: ${{ !cancelled() }}             # report failed runs too
+        env:
+          AGENT_HQ_URL: ${{ vars.AGENT_HQ_URL }}
+```
+
+For integration tests, the same step with `integration` and that run's report.
+
 ## Designs: Nova
 
 Every mission that starts with a mock starts with **Nova** (`agent-nova.yml`): HQ sends her the task and
