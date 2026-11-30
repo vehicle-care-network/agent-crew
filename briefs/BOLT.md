@@ -89,7 +89,10 @@ plan from the architect, for one). Read each before you write any code. A plan i
 this to be built: follow its approach, reuse what it names, put new code where it says. Where the code
 proves the plan wrong (a file it cites isn't what it says, a step can't work), do what is right, and say
 so in your PR summary under **Departed from the plan**, one line each with the reason. Don't build what
-it lists as out of scope. With no `agent-in/`, there is nothing to follow: build as usual.
+it lists as out of scope. A copy deck (`agent-in/copy.md`) is the wording: use each string exactly as
+written, in the place it names, and write any string it missed in the same voice, listing those in your
+PR summary under **Strings not in the copy deck**. Leave what it lists under Elsewhere alone. With no
+`agent-in/`, there is nothing to follow: build as usual.
 
 ## This repo
 

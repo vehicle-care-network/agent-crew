@@ -3,6 +3,20 @@
 Callers pin `@v1`, which moves to each release. A release is a `VERSION` bump on `main`
 ([how](docs/reference.md#releasing-the-crew)).
 
+## 1.16.0
+
+- **Penny, the copywriter, is the second defined agent** (`agents/penny/`). Before Bolt builds, and
+  after Atlas when both are on, Penny writes a copy deck: every string the change shows a person
+  (headings, buttons, labels, empty states, errors, confirmations, emails), in the product's own voice,
+  with alternatives and a recommendation for the few that carry weight. She skips missions that show a
+  person nothing new, never invents a fact, and asks the owner only for what the words depend on. Bolt
+  uses the deck's strings as written and lists any it had to add; Iris treats text that differs from
+  the deck as a finding. Off by default: a repo turns her on with `"agents": { "penny": true }` in its
+  `crew.json`, and gives her its voice in `.github/agents/PENNY.notes.md` (who the customer is, tone,
+  words used and avoided, claims it may not make). Articles, social posts and copy reviews of an open
+  PR are not part of this: they need a place for defined agents to run on request, which HQ doesn't
+  have yet.
+
 ## 1.15.0
 
 - **An agent can be defined as a folder, with no workflow, script or HQ change (sandbox runs).** Until
