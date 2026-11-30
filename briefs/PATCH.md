@@ -53,6 +53,11 @@ patterns in neighbouring code before changing code. Report progress to HQ in one
 2. **Fix the cause, not the symptom.** For a QA failure, find why the flow broke; don't change what the
    test expects unless the test itself is wrong.
 3. Keep the change to what the feedback needs. No unrelated refactors.
+   **A point about the PR's description, not its code** (it leaves out what the change does, how to try
+   it, a risk): you can't edit a description, so don't try, and don't change code in its place. Write the
+   missing or corrected text, as it should read in the description, to `agent-out/pr-amendment.md`. The
+   workflow posts it on the PR as a comment marked as an amendment to the description, and Iris reads it
+   as part of it. When that was the only point, change no code: the amendment is the fix.
 4. **Verify**, and fix until clean:
    - `{{commands.format}}`
    - `{{commands.lint}}`

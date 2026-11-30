@@ -94,6 +94,22 @@ else
   run_claude "$PATCH_REASON" "$PROMPT" "$MODEL" 150 Bash,Read,Write,Edit,Glob,Grep
 fi
 
+# ---- An amendment to the PR's description: no agent may edit a description, so when Iris's point is
+# about it, Patch writes the change to agent-out/pr-amendment.md and it goes on the PR as a comment with
+# the marker Iris reads as part of the description (briefs/IRIS.md).
+amended=
+if [ -s agent-out/pr-amendment.md ]; then
+  if dry_run; then
+    say "DRY_RUN: would comment this amendment to the description on #$PR_NUMBER:"; cat agent-out/pr-amendment.md
+  else
+    printf '<!-- pr-amendment -->\n**Amendment to the description** (Patch can'"'"'t edit it):\n\n%s\n' "$(cat agent-out/pr-amendment.md)" \
+      | gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" -F body=@- >/dev/null \
+      || die "Couldn't comment the amendment to the description on #$PR_NUMBER (Patch's token needs to comment on pull requests)"
+    say "Commented an amendment to the description on #$PR_NUMBER"
+  fi
+  amended=1
+fi
+
 # ---- Push the fixes and tell HQ
 # Patch found Scout's own flow wrong, not the code (agent-out/flow-wrong.json, checked below). Decided
 # before the lesson, which would otherwise be a change to commit and hide the report. Only on a round
@@ -121,6 +137,13 @@ if [ ! -f .git/MERGE_HEAD ] && git diff --cached --quiet; then
     say "Scout's own flow is wrong, not the code: asking HQ to re-run Scout on $(jq -r '.only | join("; ")' agent-out/flow-wrong.json)"
     hq_report "$(jq -c --arg s "$(head -c 1500 agent-out/summary.md 2>/dev/null || true)" '{agent:"patch",type:"flowWrong",only:(.only | join("\n")),adjust:(.adjust[0:2000]),summary:$s}' agent-out/flow-wrong.json)"
     say "Done."
+    exit 0
+  fi
+  # The amendment was the whole fix (Iris's only point was the description): nothing to push, and HQ
+  # sends Iris back as after any fix.
+  if [ -n "$amended" ]; then
+    hq_report "$(jq -n --arg s "$(head -c 1500 agent-out/summary.md 2>/dev/null || true)" '{agent:"patch",type:"fixed",summary:$s}')"
+    say "Done: amended the description, no code to change."
     exit 0
   fi
   why=$(tr '\n' ' ' < agent-out/summary.md 2>/dev/null | head -c 360 || true)

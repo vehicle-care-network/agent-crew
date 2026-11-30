@@ -26,6 +26,17 @@ Callers pin `@v1`, which moves to each release. A release is a `VERSION` bump on
   don't need a plan, and stops the mission for the owner only when a decision is theirs. Off by default:
   a repo turns it on with `"agents": { "atlas": true }` in its `crew.json`.
 
+## 1.14.15
+
+- **Patch answers a point about the PR's description with a comment, and Iris accepts it (sandbox
+  runs).** When Iris flagged the description (say, it left out how to try the change), Patch could not
+  edit it, so it changed nothing, the round failed with "Patch made no changes" and the review never
+  cleared. Patch now writes the missing text to `agent-out/pr-amendment.md`; `patch.sh` posts it on the
+  PR as a comment starting `<!-- pr-amendment -->` and, when that was the only fix, reports `fixed`
+  without pushing. Iris reads those comments (from the HQ App or a repo member) as part of the description
+  and treats the point as resolved. The App is `vcn-agent-hq[bot]` unless the sandbox has `AGENT_HQ_BOT` in
+  its environment (`common.sh` exports it for Iris); with another App, HQ must pass it to the sandbox.
+
 ## 1.14.14
 
 - **A repo's CI can post its unit and integration test results to HQ.** HQ's Tests tab shows unit and

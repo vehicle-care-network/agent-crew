@@ -13,6 +13,9 @@
 #   CLAUDE_CODE_OAUTH_TOKEN        or ANTHROPIC_API_KEY; HAS_SUBSCRIPTION_TOKEN for the Spend view
 #   AGENT_MODEL_<AGENT>            optional default model (HQ's choice wins, as in the workflow)
 #   AGENT_EFFORT_<AGENT>           optional effort level (low, medium, high, xhigh, max); else Claude's own
+#   AGENT_HQ_BOT                   optional: the HQ App's slug (default vcn-agent-hq), as the repo variable;
+#                                  Iris trusts that App's `<!-- pr-amendment -->` comments (briefs/IRIS.md)
+#   AGENT_HQ_BOT_EMAIL             optional: the App's commit identity, as the repo variable
 #   DRY_RUN=1                      stop before Claude and before anything is pushed or posted
 #
 # Differences from the workflows: HQ asked for the run, so an event-driven skip only applies when PARAMS
@@ -42,6 +45,8 @@ export MISSION_ID
 HEARTBEAT=""
 REPORTED=""
 CLAUDE_EXIT=0
+# The HQ App's slug, for Claude's commands to read (Iris's check of who wrote an amendment comment).
+export AGENT_HQ_BOT="${AGENT_HQ_BOT:-vcn-agent-hq}"
 # The identity the crew commits with: the HQ App's bot user, so runs on those pushes count as the App's.
 GIT_AS=(-c "user.name=$NAME (Agent HQ)" -c "user.email=${AGENT_HQ_BOT_EMAIL:-351332603+vcn-agent-hq[bot]@users.noreply.github.com}")
 
