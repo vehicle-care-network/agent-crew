@@ -15,6 +15,17 @@ Callers pin `@v1`, which moves to each release. A release is a `VERSION` bump on
   fails again. Scout's prompt now says a seed must
   create every document it touches with `set()`, never `update()` one another seed makes.
 
+- **A repo's CI can post its unit and integration test results to HQ.** HQ's Tests tab shows unit and
+  integration tests only when the repo's CI posts them to `/api/tests/results`, and the crew shipped
+  nothing that did, so repos with working tests (Smog Front) showed none. `scripts/agents/test-results.mjs
+  <unit|integration> <results.json>` reads vitest's or jest's JSON report and posts it as a
+  TestResultsManifest with the job's OIDC token: titles joined with ` › `, files from the repo root, the
+  first line of each error, skipped and todo tests left out, a file that failed with no failed test (it failed to load or a hook threw) as one `error`
+  row, 2000 tests per report. It sends only from a `pull_request` run or a push to the default branch or
+  `release/*`, and never fails CI over HQ (no HQ, no token or a refusal is a warning). The workflow
+  snippet, with `permissions: id-token: write`, is in
+  [docs/reference.md](docs/reference.md#unit-and-integration-results).
+
 ## 1.14.13
 
 - **A wrong flow Scout wrote for the run goes back to Scout, not to Patch again (sandbox runs).** On

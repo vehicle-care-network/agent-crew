@@ -1,0 +1,96 @@
+{
+  "numFailedTestSuites": 3,
+  "numFailedTests": 1,
+  "numPassedTestSuites": 0,
+  "numPassedTests": 2,
+  "numPendingTestSuites": 0,
+  "numPendingTests": 1,
+  "numRuntimeErrorTestSuites": 2,
+  "numTodoTests": 0,
+  "numTotalTestSuites": 3,
+  "numTotalTests": 4,
+  "startTime": 1764460800000,
+  "success": false,
+  "testResults": [
+    {
+      "assertionResults": [
+        {
+          "ancestorTitles": ["bookings", "cancel"],
+          "duration": 12,
+          "failureDetails": [],
+          "failureMessages": [],
+          "fullName": "bookings cancel frees the slot",
+          "location": null,
+          "numPassingAsserts": 1,
+          "retryReasons": [],
+          "status": "passed",
+          "title": "frees the slot"
+        },
+        {
+          "ancestorTitles": ["bookings", "cancel"],
+          "duration": 7,
+          "failureDetails": [{}],
+          "failureMessages": [
+            "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: \"cancelled\"\nReceived: \"booked\"\n    at Object.<anonymous> (/home/runner/work/shop/shop/src/bookings.test.js:20:30)"
+          ],
+          "fullName": "bookings cancel marks the booking cancelled",
+          "location": null,
+          "numPassingAsserts": 0,
+          "retryReasons": [],
+          "status": "failed",
+          "title": "marks the booking cancelled"
+        },
+        {
+          "ancestorTitles": ["bookings"],
+          "duration": null,
+          "failureDetails": [],
+          "failureMessages": [],
+          "fullName": "bookings reschedules",
+          "location": null,
+          "numPassingAsserts": 0,
+          "retryReasons": [],
+          "status": "pending",
+          "title": "reschedules"
+        }
+      ],
+      "endTime": 1764460800300,
+      "message": "",
+      "name": "/home/runner/work/shop/shop/src/bookings.test.js",
+      "startTime": 1764460800100,
+      "status": "failed",
+      "summary": ""
+    },
+    {
+      "assertionResults": [],
+      "endTime": 0,
+      "message": "  ● Test suite failed to run\n\n    Cannot find module './db' from 'src/invoices.test.js'\n\n      at Resolver._throwModNotFoundError",
+      "name": "/home/runner/work/shop/shop/src/invoices.test.js",
+      "startTime": 0,
+      "status": "failed",
+      "summary": ""
+    },
+    {
+      "assertionResults": [
+        {
+          "ancestorTitles": ["payments"],
+          "duration": 5,
+          "failureDetails": [],
+          "failureMessages": [],
+          "fullName": "payments charges the card",
+          "location": null,
+          "numPassingAsserts": 1,
+          "retryReasons": [],
+          "status": "passed",
+          "title": "charges the card"
+        }
+      ],
+      "endTime": 1764460800500,
+      "message": "  ● Test suite failed to run\n\n    Error: the payments mock server is still listening\n\n      at Object.<anonymous> (/home/runner/work/shop/shop/src/payments.test.js:40:11)",
+      "name": "/home/runner/work/shop/shop/src/payments.test.js",
+      "startTime": 1764460800400,
+      "status": "failed",
+      "summary": ""
+    }
+  ],
+  "wasInterrupted": false
+}
