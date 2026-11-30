@@ -1,14 +1,14 @@
 {
-  "numFailedTestSuites": 1,
+  "numFailedTestSuites": 3,
   "numFailedTests": 1,
-  "numPassedTestSuites": 1,
-  "numPassedTests": 1,
+  "numPassedTestSuites": 0,
+  "numPassedTests": 2,
   "numPendingTestSuites": 0,
   "numPendingTests": 1,
-  "numRuntimeErrorTestSuites": 1,
+  "numRuntimeErrorTestSuites": 2,
   "numTodoTests": 0,
   "numTotalTestSuites": 3,
-  "numTotalTests": 3,
+  "numTotalTests": 4,
   "startTime": 1764460800000,
   "success": false,
   "testResults": [
@@ -66,6 +66,28 @@
       "message": "  ● Test suite failed to run\n\n    Cannot find module './db' from 'src/invoices.test.js'\n\n      at Resolver._throwModNotFoundError",
       "name": "/home/runner/work/shop/shop/src/invoices.test.js",
       "startTime": 0,
+      "status": "failed",
+      "summary": ""
+    },
+    {
+      "assertionResults": [
+        {
+          "ancestorTitles": ["payments"],
+          "duration": 5,
+          "failureDetails": [],
+          "failureMessages": [],
+          "fullName": "payments charges the card",
+          "location": null,
+          "numPassingAsserts": 1,
+          "retryReasons": [],
+          "status": "passed",
+          "title": "charges the card"
+        }
+      ],
+      "endTime": 1764460800500,
+      "message": "  ● Test suite failed to run\n\n    Error: the payments mock server is still listening\n\n      at Object.<anonymous> (/home/runner/work/shop/shop/src/payments.test.js:40:11)",
+      "name": "/home/runner/work/shop/shop/src/payments.test.js",
+      "startTime": 1764460800400,
       "status": "failed",
       "summary": ""
     }

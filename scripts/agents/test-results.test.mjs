@@ -15,14 +15,19 @@ test('converts vitest JSON: titles with describe blocks, repo-relative files, se
     { title: 'formats a plate number', file: 'lib/plates.test.ts', status: 'passed', seconds: 0.00031 },
     // A file that failed to load ran no test: it is reported as one errored test, so it isn't lost.
     { title: 'lib/broken.test.ts', file: 'lib/broken.test.ts', status: 'error', error: 'Failed to load url ./missing (resolved id: ./missing) in /home/runner/work/shop/shop/lib/broken.test.ts. Does the file exist?' },
+    // A failed beforeAll leaves the file's tests skipped and none failed: the file's error is still reported.
+    { title: 'lib/garage.test.ts', file: 'lib/garage.test.ts', status: 'error', error: 'Error: connect ECONNREFUSED 127.0.0.1:5432' },
   ]);
 });
 
-test('converts jest JSON: pending tests are dropped, a suite that failed to run is an error with its cause', () => {
+test('converts jest JSON: pending tests are dropped, a suite that failed to run or failed in a hook is an error with its cause', () => {
   assert.deepEqual(toTests(fixture('jest-results.json'), root), [
     { title: 'bookings › cancel › frees the slot', file: 'src/bookings.test.js', status: 'passed', seconds: 0.012 },
     { title: 'bookings › cancel › marks the booking cancelled', file: 'src/bookings.test.js', status: 'failed', seconds: 0.007, error: 'Error: expect(received).toBe(expected) // Object.is equality' },
     { title: 'src/invoices.test.js', file: 'src/invoices.test.js', status: 'error', error: "Cannot find module './db' from 'src/invoices.test.js'" },
+    // A throwing afterAll fails the file after every test in it passed: the tests and the file's error are both kept.
+    { title: 'payments › charges the card', file: 'src/payments.test.js', status: 'passed', seconds: 0.005 },
+    { title: 'src/payments.test.js', file: 'src/payments.test.js', status: 'error', error: 'Error: the payments mock server is still listening' },
   ]);
 });
 

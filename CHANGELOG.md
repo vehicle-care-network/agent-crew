@@ -10,7 +10,7 @@ Callers pin `@v1`, which moves to each release. A release is a `VERSION` bump on
   nothing that did, so repos with working tests (Smog Front) showed none. `scripts/agents/test-results.mjs
   <unit|integration> <results.json>` reads vitest's or jest's JSON report and posts it as a
   TestResultsManifest with the job's OIDC token: titles joined with ` › `, files from the repo root, the
-  first line of each error, skipped and todo tests left out, a file that failed to load as one `error`
+  first line of each error, skipped and todo tests left out, a file that failed with no failed test (it failed to load or a hook threw) as one `error`
   row, 2000 tests per report. It sends only from a `pull_request` run or a push to the default branch or
   `release/*`, and never fails CI over HQ (no HQ, no token or a refusal is a warning). The workflow
   snippet, with `permissions: id-token: write`, is in

@@ -1,12 +1,12 @@
 {
-  "numTotalTestSuites": 4,
+  "numTotalTestSuites": 5,
   "numPassedTestSuites": 2,
-  "numFailedTestSuites": 2,
+  "numFailedTestSuites": 3,
   "numPendingTestSuites": 0,
-  "numTotalTests": 5,
+  "numTotalTests": 6,
   "numPassedTests": 2,
   "numFailedTests": 1,
-  "numPendingTests": 1,
+  "numPendingTests": 2,
   "numTodoTests": 1,
   "startTime": 1764460800000,
   "success": false,
@@ -81,6 +81,23 @@
       "status": "failed",
       "message": "Failed to load url ./missing (resolved id: ./missing) in /home/runner/work/shop/shop/lib/broken.test.ts. Does the file exist?",
       "name": "/home/runner/work/shop/shop/lib/broken.test.ts"
+    },
+    {
+      "assertionResults": [
+        {
+          "ancestorTitles": ["garage"],
+          "fullName": "garage lists open slots",
+          "status": "skipped",
+          "title": "lists open slots",
+          "failureMessages": [],
+          "meta": {}
+        }
+      ],
+      "startTime": 1764460800160,
+      "endTime": 1764460800170,
+      "status": "failed",
+      "message": "Error: connect ECONNREFUSED 127.0.0.1:5432",
+      "name": "/home/runner/work/shop/shop/lib/garage.test.ts"
     }
   ]
 }

@@ -112,7 +112,8 @@ HQ's Tests tab shows a repo's unit and integration tests only once the repo's ow
 /api/tests/results`); a repo that doesn't report shows none. `scripts/agents/test-results.mjs` does it:
 it reads the JSON report vitest or jest wrote, turns each test into a row (`describe › test`, its file
 from the repo root, passed or failed, seconds, the error's first line; skipped and todo tests are left
-out, and a file that failed to load is one `error` row), and posts it with the job's OIDC token, in
+out, and a file that failed with no failed test, because it failed to load or a
+hook threw, is one `error` row), and posts it with the job's OIDC token, in
 reports of up to 2000 tests. HQ takes the stage from the token: a `pull_request` run counts at its PR, a
 push to `release/*` at the release, a push to the default branch at main. Any other run is skipped. It
 never fails CI over HQ: no `AGENT_HQ_URL`, no results file, no token or a refusal is a warning (a 401

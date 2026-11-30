@@ -37,8 +37,9 @@ function repoPath(name, root) {
 
 /**
  * Turns a vitest or jest JSON report into TestResultsManifest `tests`. Skipped, pending and todo tests
- * are dropped (HQ drops them anyway). A test file that failed to load ran no test, so it becomes one
- * `error` test titled with its path, keeping the reason.
+ * are dropped (HQ drops them anyway). A test file that failed with no failed test in it (it failed to
+ * load, or a hook such as `beforeAll`/`afterAll` threw) also gets one `error` test titled with its path,
+ * keeping the reason, so the file doesn't show green while CI is red.
  */
 export function toTests(json, root = process.cwd()) {
   if (!Array.isArray(json?.testResults)) throw new Error('Not a vitest or jest JSON report: it has no `testResults`');
@@ -53,7 +54,9 @@ export function toTests(json, root = process.cwd()) {
       if (t.status === 'failed') row.error = firstLine(t.failureMessages?.[0]) ?? 'Failed';
       tests.push(row);
     }
-    if (!cases.length && suite.status === 'failed') {
+    // A file can fail with no failed test in it: it failed to load (no tests), or a hook failed after
+    // its tests passed (jest's `afterAll`) or before they ran (vitest's `beforeAll` leaves them skipped).
+    if (suite.status === 'failed' && !cases.some((t) => t.status === 'failed')) {
       tests.push({ title: file, file, status: 'error', error: firstLine(suite.message || suite.failureMessage) ?? 'The test file failed to run' });
     }
   }
