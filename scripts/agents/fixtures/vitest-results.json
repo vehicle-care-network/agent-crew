@@ -1,0 +1,86 @@
+{
+  "numTotalTestSuites": 4,
+  "numPassedTestSuites": 2,
+  "numFailedTestSuites": 2,
+  "numPendingTestSuites": 0,
+  "numTotalTests": 5,
+  "numPassedTests": 2,
+  "numFailedTests": 1,
+  "numPendingTests": 1,
+  "numTodoTests": 1,
+  "startTime": 1764460800000,
+  "success": false,
+  "testResults": [
+    {
+      "assertionResults": [
+        {
+          "ancestorTitles": ["price"],
+          "fullName": "price adds tax",
+          "status": "passed",
+          "title": "adds tax",
+          "duration": 4,
+          "failureMessages": [],
+          "meta": {}
+        },
+        {
+          "ancestorTitles": ["price"],
+          "fullName": "price rounds to cents",
+          "status": "failed",
+          "title": "rounds to cents",
+          "duration": 2.4,
+          "failureMessages": [
+            "\u001b[31mAssertionError: expected 10.01 to be 10 // Object.is equality\u001b[39m\n\n- Expected\n+ Received\n\n- 10\n+ 10.01\n\n    at /home/runner/work/shop/shop/lib/price.test.ts:12:27"
+          ],
+          "meta": {}
+        },
+        {
+          "ancestorTitles": ["price"],
+          "fullName": "price handles refunds",
+          "status": "skipped",
+          "title": "handles refunds",
+          "failureMessages": [],
+          "meta": {}
+        },
+        {
+          "ancestorTitles": ["price", "discounts"],
+          "fullName": "price discounts stacks coupons",
+          "status": "todo",
+          "title": "stacks coupons",
+          "failureMessages": [],
+          "meta": {}
+        }
+      ],
+      "startTime": 1764460800100,
+      "endTime": 1764460800120,
+      "status": "failed",
+      "message": "",
+      "name": "/home/runner/work/shop/shop/lib/price.test.ts"
+    },
+    {
+      "assertionResults": [
+        {
+          "ancestorTitles": [],
+          "fullName": "formats a plate number",
+          "status": "passed",
+          "title": "formats a plate number",
+          "duration": 0.31,
+          "failureMessages": [],
+          "meta": {}
+        }
+      ],
+      "startTime": 1764460800130,
+      "endTime": 1764460800140,
+      "status": "passed",
+      "message": "",
+      "name": "/home/runner/work/shop/shop/lib/plates.test.ts"
+    },
+    {
+      "assertionResults": [],
+      "startTime": 1764460800150,
+      "endTime": 1764460800150,
+      "status": "failed",
+      "message": "Failed to load url ./missing (resolved id: ./missing) in /home/runner/work/shop/shop/lib/broken.test.ts. Does the file exist?",
+      "name": "/home/runner/work/shop/shop/lib/broken.test.ts"
+    }
+  ]
+}

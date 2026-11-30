@@ -315,6 +315,9 @@ Install your HQ's GitHub App on the repo, protect the default branch (pull reque
 pushes), and if the App isn't `vcn-agent-hq`, set `AGENT_HQ_BOT` and `AGENT_HQ_BOT_EMAIL` too
 ([reference](docs/reference.md#access)). HQ's Setup view then checks the rest.
 
+To see your unit and integration tests in HQ's Tests tab, add the reporting step to your CI
+([snippet](docs/reference.md#unit-and-integration-results)).
+
 ## When something goes wrong
 
 | What you see | Why | Fix |
