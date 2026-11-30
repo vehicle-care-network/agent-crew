@@ -2,7 +2,8 @@
  * Renders the crew's briefs for one repo. Run from the repo root after the crew is laid into `.crew/`.
  *
  * Reads `.github/agents/crew.json` (the repo's answers: product, commands, paths, Scout settings) and
- * fills `{{key.path}}` placeholders in every file under `.crew/briefs/` and `.crew/scout/PROMPT.md`.
+ * fills `{{key.path}}` placeholders in every file under `.crew/briefs/`, `.crew/scout/PROMPT.md` and the
+ * defined agents' briefs under `.crew/agents/`.
  * `{{notes:NAME}}` becomes the contents of `.github/agents/NAME.notes.md` when that file exists (the
  * repo's own additions to a brief), otherwise nothing. Unknown placeholders fail the run: a brief with a
  * hole in it would send an agent off guessing.
@@ -56,6 +57,16 @@ function render(file) {
 
 for (const name of readdirSync('.crew/briefs')) if (name.endsWith('.md')) render(`.crew/briefs/${name}`);
 render('.crew/scout/PROMPT.md');
+// Defined agents (agents/README.md): each one's brief, and the rules they share. `{{notes:NAME}}` reads the
+// repo's `.github/agents/NAME.notes.md` for them as for the others.
+if (existsSync('.crew/agents')) {
+  for (const entry of readdirSync('.crew/agents', { withFileTypes: true })) {
+    // The README documents the format and shows placeholders as examples: it is not a brief.
+    if (entry.isFile() && entry.name.endsWith('.md') && entry.name !== 'README.md') render(`.crew/agents/${entry.name}`);
+    if (!entry.isDirectory()) continue;
+    for (const name of readdirSync(`.crew/agents/${entry.name}`)) if (name.endsWith('.md')) render(`.crew/agents/${entry.name}/${name}`);
+  }
+}
 
 // The repo's Node: .nvmrc, else crew.json "node". A repo that states neither gets the current LTS on
 // GitHub Actions (setup-node reads `lts/*`) and whatever its runner has anywhere else: the crew pins nothing.
