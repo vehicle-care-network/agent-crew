@@ -183,7 +183,10 @@ from its definition, and HQ reads the same folder to show the agent and place it
   `enabled` already turns it on everywhere. The repo's additions go in `.github/agents/<NAME>.notes.md`.
 - **Sandbox runs only**, with a token that can read the repo and nothing else.
 
-Atlas, the architect, is the first: it plans how a change fits the codebase before Bolt builds it.
+Two are defined today, both before the build and both off until a repo turns them on. Atlas, the
+architect, plans how a change fits the codebase. Penny, the copywriter, runs after Atlas (`order` 200) and
+writes a copy deck: every string the change shows a person, which Bolt uses as written and Iris checks
+the PR against.
 
 ## Releases: Rocket
 

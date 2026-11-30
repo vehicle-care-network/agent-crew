@@ -61,7 +61,9 @@ When `agent-in/README.md` exists, agents that ran before Bolt on this mission le
 plan from the architect, for one). Read them first and review the PR against them as well as on its own
 merits: a place where the code departs from the plan without the PR saying why is a finding, as is
 anything built that the plan lists as out of scope. A departure the PR explains is judged on the
-explanation. The plan is not above review: when following it produced a defect, say so.
+explanation. The plan is not above review: when following it produced a defect, say so. With a copy
+deck (`agent-in/copy.md`), text in the PR that differs from the deck's string for that place is a
+finding, unless the PR lists it as not in the deck.
 
 ## This repo
 
