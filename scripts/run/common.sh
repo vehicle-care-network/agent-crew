@@ -192,6 +192,37 @@ load_pr() {
   [ "$(jq -r .head.repo.full_name pr.json)" = "$GITHUB_REPOSITORY" ] || die "$NAME only works on branches in this repository, not forks"
 }
 
+# ---- What earlier agents left on the mission
+# HQ sends `artifacts`: the documents the crew's defined agents (agents/README.md) produced earlier on this
+# mission, as a JSON list of { name, title, by, url, note }. Each lands in agent-in/<name>.md (with `note`,
+# the owner's answer to what the document asked, added under its own heading) with an index in
+# agent-in/README.md, and `upstream_note` adds the line to the prompt that sends the agent to read them.
+# A document that can't be fetched fails the run: an agent that silently works without the plan it was
+# meant to follow is worse than a retry. agent-in/ is never committed.
+upstream_fetch() {
+  local list name title by url note
+  list=$(param artifacts)
+  [ -n "$list" ] && [ "$(jq 'length' <<<"$list" 2>/dev/null || echo 0)" -gt 0 ] || return 0
+  mkdir -p agent-in .git/info
+  grep -qxF agent-in/ .git/info/exclude 2>/dev/null || echo agent-in/ >> .git/info/exclude
+  : > agent-in/README.md
+  while IFS=$'\t' read -r name title by url; do
+    [[ "$name" =~ ^[a-z][a-z0-9-]{1,29}$ ]] || { warn "Leaving out a document with the name '$name'"; continue; }
+    curl -fsSL --max-time 60 "$url" -o "agent-in/$name.md" || die "Couldn't fetch $by's $title from HQ"
+    # The owner's answer to the questions the document left open settles them for every agent after it.
+    note=$(jq -r --arg n "$name" '.[] | select(.name == $n) | .note // empty' <<<"$list")
+    [ -z "$note" ] || printf '\n\n## The owner'"'"'s answer\n\nThe owner read this document and answered what it left open. Their answer settles it:\n\n%s\n' "$note" >> "agent-in/$name.md"
+    printf -- '- `agent-in/%s.md`: %s, by %s\n' "$name" "$title" "$by" >> agent-in/README.md
+    say "Given $by's $title (agent-in/$name.md)"
+  # Tab is whitespace to `read`, so an empty field would shift the ones after it: none may be empty.
+  done < <(jq -r '.[] | [(.name // ""), ((.title // "") | select(. != "") // "document"), ((.by // "") | select(. != "") // "an earlier agent"), (.url // "")] | @tsv' <<<"$list")
+}
+# The prompt's line about them; empty when there are none.
+upstream_note() {
+  [ -s agent-in/README.md ] || return 0
+  printf 'Earlier agents on this mission left documents for you, listed in agent-in/README.md. Read them before you start: your brief says how they bind you ("Documents from earlier agents").\n'
+}
+
 # ---- Claude
 # The model you picked for this agent in HQ, else AGENT_MODEL_<AGENT>, else the crew's default for it in
 # scripts/run/models.default.json (the one place the crew's defaults live); `hq.mjs model --default` walks
@@ -222,15 +253,16 @@ run_claude() {
   effort=$(pick_effort)
   export AGENT_RUN_EFFORT="$effort"
   mkdir -p agent-out
-  say "Claude: $model${effort:+, effort $effort}, up to $turns turns"
+  say "Claude: $model${effort:+, effort $effort}, up to $turns turns${CLAUDE_MINUTES:+ and $CLAUDE_MINUTES minutes}"
   set +e
-  claude -p "$prompt" --model "$model" ${effort:+--effort "$effort"} --max-turns "$turns" --allowedTools "$tools" --output-format stream-json --verbose "$@" > agent-out/claude.ndjson
+  ${CLAUDE_MINUTES:+timeout -k 30s ${CLAUDE_MINUTES}m} claude -p "$prompt" --model "$model" ${effort:+--effort "$effort"} --max-turns "$turns" --allowedTools "$tools" --output-format stream-json --verbose "$@" > agent-out/claude.ndjson
   CLAUDE_EXIT=$?
   set -e
   # claude-code-action's execution file is a JSON array of the same messages; usage.mjs reads that shape.
   jq -s '.' agent-out/claude.ndjson > agent-out/execution.json 2>/dev/null || echo '[]' > agent-out/execution.json
   node .crew/scripts/agents/usage.mjs agent-out/execution.json "$AGENT" "$task" "$MISSION_ID" "${PR_NUMBER:-}" || true
-  [ "$CLAUDE_EXIT" -eq 0 ] || warn "Claude exited $CLAUDE_EXIT"
+  if [ -n "${CLAUDE_MINUTES:-}" ] && [ "$CLAUDE_EXIT" -eq 124 ]; then warn "Claude was stopped after $CLAUDE_MINUTES minutes"
+  elif [ "$CLAUDE_EXIT" -ne 0 ]; then warn "Claude exited $CLAUDE_EXIT"; fi
   return 0
 }
 dry_run() { [ "${DRY_RUN:-}" = "1" ]; }

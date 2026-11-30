@@ -3,7 +3,7 @@
 Callers pin `@v1`, which moves to each release. A release is a `VERSION` bump on `main`
 ([how](docs/reference.md#releasing-the-crew)).
 
-## 1.14.16
+## 1.15.1
 
 - **A seed that needs another seed's documents no longer ends Scout's run.** Seeds run in file-name order,
   and `-` sorts before `.`, so `pr-294-timeline-move.mjs` (which `update()`s a mission) ran before
@@ -14,6 +14,29 @@ Callers pin `@v1`, which moves to each release. A release is a `VERSION` bump on
   seed once, then the ones that failed once more after all the others, and exits 1, naming them, only if one
   fails again. Scout's prompt now says a seed must
   create every document it touches with `set()`, never `update()` one another seed makes.
+
+## 1.15.0
+
+- **An agent can be defined as a folder, with no workflow, script or HQ change (sandbox runs).** Until
+  now a new crew member meant a workflow, a run script, a brief and matching code in HQ. `agents/<name>/`
+  now holds a whole agent: `agent.json` (name, description, character, where it runs in a mission, what it
+  reads and produces, whether the mission waits for the owner after it, model and limits), `BRIEF.md` (its
+  responsibility) and an optional `avatar.svg`. One script, `scripts/run/custom.sh`, runs any of them from
+  its definition, and `agents/CONTRACT.md` holds the rules they share, so a brief only says what the agent
+  is for. `scripts/agents/registry.mjs check` validates every definition and runs with the crew's tests.
+  See `agents/README.md`. Wired today: agents that run `before-build` and produce a `document`; the other
+  places and outputs are named in the format and refused by the check until HQ runs them. Defined agents
+  run in sandboxes only, with a read-only token. **HQ needs a matching change** to run them.
+- **Every agent is given the documents earlier agents left on the mission.** HQ sends `artifacts` in the
+  request; `upstream_fetch` (common.sh) puts each in `agent-in/<name>.md` with an index, and Bolt, Iris
+  and Patch are told to read them: Bolt follows a plan and names where it departed from it, Iris reviews
+  the PR against it, Patch fixes within it. With no `artifacts` nothing changes. Sandbox runs only: the
+  workflows on GitHub Actions don't pass them yet.
+- **Atlas, the architect, is the first defined agent** (`agents/atlas/`). Before Bolt builds, Atlas reads
+  the code and writes a plan: approach, a Mermaid diagram, what to reuse (with `path:line`), what to add
+  and change, data, configuration, failure paths, tests, and what is out of scope. It skips missions that
+  don't need a plan, and stops the mission for the owner only when a decision is theirs. Off by default:
+  a repo turns it on with `"agents": { "atlas": true }` in its `crew.json`.
 
 ## 1.14.15
 

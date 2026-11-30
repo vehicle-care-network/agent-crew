@@ -63,7 +63,10 @@ heartbeat_start "Reading the PR."
 MODEL=$(pick_model)
 
 # ---- Iris reviews
+# Documents the crew's defined agents left on this mission (a plan from the architect, say): into agent-in/.
+upstream_fetch
 PROMPT=$(printf 'Follow the brief in .crew/briefs/IRIS.md.\nPR_NUMBER: %s\nROUND: %s\nSINCE: %s\nMISSION_ID: %s\nINSTRUCTIONS: %s\n' "$PR_NUMBER" "$ROUND" "$SINCE" "$MISSION_ID" "$INSTRUCTIONS")
+PROMPT="$PROMPT"$'\n'"$(upstream_note)"
 if dry_run; then
   say "DRY_RUN: writing a canned review instead of running Claude"
   mkdir -p agent-out

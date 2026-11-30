@@ -22,6 +22,7 @@ agent-crew (this repo)                          a repo the crew works in
 │   agent-radar.yml, agent-rocket.yml,          ├── .github/agents/crew.json           the repo's answers
 │   scout-qa.yml                                │   risk-map.json, LESSONS.md,
 ├── briefs/  NOVA BOLT IRIS PATCH RADAR ROCKET  │   {NOVA,BOLT,IRIS,PATCH,RADAR,SCOUT,ROCKET}.notes.md (optional)
+├── agents/  agents defined as folders (atlas)  │
 ├── scripts/agents/  hq, usage, impact, …       ├── .github/scout/core-flows.md
 ├── scripts/scout/   report, evidence, env, …   ├── scripts/scout/seed.mjs, fixtures.mjs
 ├── scripts/rocket/    land.mjs (the landing loop) ├── e2e/scout/_support/scout.ts  (Playwright harness + logins)
@@ -160,6 +161,29 @@ when that mock is approved, HQ sends Bolt with `branch` set to the PR's branch, 
 mock on top of the existing code and pushes to the same branch (a plain push, never forced), after which
 the PR goes back through Iris and Scout. A design can also stay a design: HQ keeps it without building.
 Her model is chosen in HQ like the others, else the repo variable `AGENT_MODEL_NOVA`.
+
+## Defined agents
+
+Beyond the seven agents above, an agent can be a folder under `agents/`: its `agent.json` says who it is,
+where in a mission it runs, what it reads and what it hands back, and its `BRIEF.md` says what it is
+responsible for. There is no workflow or run script per agent: `scripts/run/custom.sh` runs any of them
+from its definition, and HQ reads the same folder to show the agent and place it in missions.
+[`agents/README.md`](../agents/README.md) is the format and how to add one.
+
+- **Where they run.** Today, `before-build`: when a mission is about to go to Bolt, HQ first runs each
+  defined agent that is on for the repo, in `order`. An agent may answer "nothing to do" and the mission
+  goes straight on.
+- **What they hand back.** A `document`: `agent-out/document.md` for the agents after it, an optional
+  `agent-out/page.html` for people, and a summary. With `agent-out/decisions.md`, or a `gate` of
+  `always`, the mission waits for the owner before going on.
+- **How they are linked.** HQ sends every later run on the mission an `artifacts` list (the documents
+  produced so far, as signed links). `upstream_fetch` in `scripts/run/common.sh` lays them into
+  `agent-in/`, and Bolt, Iris and Patch read them first. Nothing names the next agent.
+- **On for a repo** with `"agents": { "<name>": true }` in its `crew.json`, unless the definition's
+  `enabled` already turns it on everywhere. The repo's additions go in `.github/agents/<NAME>.notes.md`.
+- **Sandbox runs only**, with a token that can read the repo and nothing else.
+
+Atlas, the architect, is the first: it plans how a change fits the codebase before Bolt builds it.
 
 ## Releases: Rocket
 
