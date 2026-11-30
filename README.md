@@ -16,7 +16,8 @@ everyone at once.
 | <img src="docs/crew/radar.svg" width="100" alt=""> | **Radar**<br>analyst | Labels every PR's impact (`impact:low` to `impact:critical`) from your risk map, with no AI. On request it audits the repo for major upgrades, security advisories and cleanup. It proposes; it never changes code. | On its own: every PR; audits by hand |
 
 You can add your own: an agent is a folder under [`agents/`](agents/README.md) with a definition and a brief.
-Atlas, an architect who plans a change before Bolt builds it, is defined that way.
+Two are defined that way: Atlas, an architect who plans a change before Bolt builds it, and Penny, a
+copywriter who writes the words it will show people.
 
 Three of the crew work **on their own** in any repo you set up: Iris, Scout and Radar. Nova, Bolt and
 Patch also run **on your machine**, free, as a [Claude Code skill](#build-on-your-machine): type `/crew`
