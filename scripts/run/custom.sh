@@ -72,7 +72,7 @@ if dry_run; then
   printf '# Dry run\n\nNothing was planned.\n' > agent-out/document.md
   echo "Dry run: nothing was decided." > agent-out/summary.md
 else
-  run_claude "$DOC" "$PROMPT" "$MODEL" "$(def .limits.turns)" Bash,Read,Write,Edit,Glob,Grep
+  CLAUDE_MINUTES=$(def .limits.minutes) run_claude "$DOC" "$PROMPT" "$MODEL" "$(def .limits.turns)" Bash,Read,Write,Edit,Glob,Grep
 fi
 
 # ---- Send the result to HQ

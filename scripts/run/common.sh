@@ -209,7 +209,8 @@ upstream_fetch() {
     [ -z "$note" ] || printf '\n\n## The owner'"'"'s answer\n\nThe owner read this document and answered what it left open. Their answer settles it:\n\n%s\n' "$note" >> "agent-in/$name.md"
     printf -- '- `agent-in/%s.md`: %s, by %s\n' "$name" "$title" "$by" >> agent-in/README.md
     say "Given $by's $title (agent-in/$name.md)"
-  done < <(jq -r '.[] | [.name, .title, .by, .url] | @tsv' <<<"$list")
+  # Tab is whitespace to `read`, so an empty field would shift the ones after it: none may be empty.
+  done < <(jq -r '.[] | [(.name // ""), ((.title // "") | select(. != "") // "document"), ((.by // "") | select(. != "") // "an earlier agent"), (.url // "")] | @tsv' <<<"$list")
 }
 # The prompt's line about them; empty when there are none.
 upstream_note() {
@@ -247,15 +248,16 @@ run_claude() {
   effort=$(pick_effort)
   export AGENT_RUN_EFFORT="$effort"
   mkdir -p agent-out
-  say "Claude: $model${effort:+, effort $effort}, up to $turns turns"
+  say "Claude: $model${effort:+, effort $effort}, up to $turns turns${CLAUDE_MINUTES:+ and $CLAUDE_MINUTES minutes}"
   set +e
-  claude -p "$prompt" --model "$model" ${effort:+--effort "$effort"} --max-turns "$turns" --allowedTools "$tools" --output-format stream-json --verbose "$@" > agent-out/claude.ndjson
+  ${CLAUDE_MINUTES:+timeout -k 30s ${CLAUDE_MINUTES}m} claude -p "$prompt" --model "$model" ${effort:+--effort "$effort"} --max-turns "$turns" --allowedTools "$tools" --output-format stream-json --verbose "$@" > agent-out/claude.ndjson
   CLAUDE_EXIT=$?
   set -e
   # claude-code-action's execution file is a JSON array of the same messages; usage.mjs reads that shape.
   jq -s '.' agent-out/claude.ndjson > agent-out/execution.json 2>/dev/null || echo '[]' > agent-out/execution.json
   node .crew/scripts/agents/usage.mjs agent-out/execution.json "$AGENT" "$task" "$MISSION_ID" "${PR_NUMBER:-}" || true
-  [ "$CLAUDE_EXIT" -eq 0 ] || warn "Claude exited $CLAUDE_EXIT"
+  if [ -n "${CLAUDE_MINUTES:-}" ] && [ "$CLAUDE_EXIT" -eq 124 ]; then warn "Claude was stopped after $CLAUDE_MINUTES minutes"
+  elif [ "$CLAUDE_EXIT" -ne 0 ]; then warn "Claude exited $CLAUDE_EXIT"; fi
   return 0
 }
 dry_run() { [ "${DRY_RUN:-}" = "1" ]; }

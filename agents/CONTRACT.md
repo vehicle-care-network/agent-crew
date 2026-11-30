@@ -6,9 +6,9 @@ This applies to every agent defined under `agents/`, on top of its own brief. Th
 ## What you are given
 
 - `$AGENT_TASK`: the mission's request, in the owner's words.
-- `agent-in/`: what earlier steps of this mission left for you, listed in `agent-in/README.md` when
-  there is anything. `agent-in/mock.html` is the design the owner approved. A `<name>.md` there is another
-  agent's document: treat what it decided as settled unless your brief says otherwise.
+- `agent-in/`: what earlier steps of this mission left for you. `agent-in/mock.html` is the design the
+  owner approved. A `<name>.md` there is another agent's document, and those are listed in
+  `agent-in/README.md`: treat what they decided as settled unless your brief says otherwise.
 - `$AGENT_FEEDBACK`: the owner's notes on your earlier versions, numbered, oldest first; the latest wins
   where they conflict. When it is set, `agent-in/previous.md` is the version they were written about:
   change that version to match the notes, keep what they don't mention, and don't reopen what they settled.
