@@ -3,7 +3,7 @@
 Callers pin `@v1`, which moves to each release. A release is a `VERSION` bump on `main`
 ([how](docs/reference.md#releasing-the-crew)).
 
-## 1.14.15
+## 1.14.16
 
 - **A seed that needs another seed's documents no longer ends Scout's run.** Seeds run in file-name order,
   and `-` sorts before `.`, so `pr-294-timeline-move.mjs` (which `update()`s a mission) ran before
@@ -14,6 +14,17 @@ Callers pin `@v1`, which moves to each release. A release is a `VERSION` bump on
   seed once, then the ones that failed once more after all the others, and exits 1, naming them, only if one
   fails again. Scout's prompt now says a seed must
   create every document it touches with `set()`, never `update()` one another seed makes.
+
+## 1.14.15
+
+- **Patch answers a point about the PR's description with a comment, and Iris accepts it (sandbox
+  runs).** When Iris flagged the description (say, it left out how to try the change), Patch could not
+  edit it, so it changed nothing, the round failed with "Patch made no changes" and the review never
+  cleared. Patch now writes the missing text to `agent-out/pr-amendment.md`; `patch.sh` posts it on the
+  PR as a comment starting `<!-- pr-amendment -->` and, when that was the only fix, reports `fixed`
+  without pushing. Iris reads those comments (from the HQ App or a repo member) as part of the description
+  and treats the point as resolved. The App is `vcn-agent-hq[bot]` unless the sandbox has `AGENT_HQ_BOT` in
+  its environment (`common.sh` exports it for Iris); with another App, HQ must pass it to the sandbox.
 
 ## 1.14.14
 
