@@ -11,8 +11,9 @@
 # aside as results.unreachable.json, and this exits 1.
 #
 # A run that leaves no results at all (Playwright killed, or a spec that fails to load) is broken too: what
-# Playwright printed (playwright.log) and the app's last lines are shown, it is run once more, and if it
-# still has nothing the reason (the signal, or Playwright's own load error) goes to broke.txt.
+# Playwright printed (playwright.log) and the app's last lines are shown, it is run once more (not after a
+# load error, which would only repeat), and if it still has nothing the reason (the signal, or Playwright's
+# own load error) goes to broke.txt.
 #
 # Before the flows, the seeds run again (seed.sh), so the run starts from the data the specs were written
 # against and not from what Scout's agent left behind.
@@ -79,9 +80,14 @@ run_flows() {
   return 1
 }
 
-# run_flows, once more when the first run left no results; a second empty run is a broken run.
+# run_flows, once more when the first run left no results; a second empty run is a broken run. A spec
+# that fails to load (results.mjs `brokenRun`: "Playwright couldn't load the flows") fails the same way
+# again, so that is broken at once.
 run_recorded() {
   run_flows && return 0
+  case "$BROKEN_WHY" in
+    "Playwright couldn't load the flows"*) broke "Scout's recorded run left no results: $BROKEN_WHY. See playwright.log in the run's log." ;;
+  esac
   echo "[Scout] Running the flows once more"
   ensure_app "after a run with no results" || broke "Scout's recorded run left no results ($BROKEN_WHY), and the app under test then wasn't answering at $BASE and couldn't be started again; see playwright.log and next-dev.log in the run's log."
   run_flows && return 0
