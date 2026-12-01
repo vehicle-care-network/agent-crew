@@ -14,6 +14,18 @@ Callers pin `@v1`, which moves to each release. A release is a `VERSION` bump on
   seed once, then the ones that failed once more after all the others, and exits 1, naming them, only if one
   fails again. Scout's prompt now says a seed must
   create every document it touches with `set()`, never `update()` one another seed makes.
+- **A repo without `.github/agents/risk-map.json` no longer stops Scout or Radar.** `impact.mjs` read the
+  map at load with no fallback, so on such a repo it crashed with ENOENT, and Scout's run ended before it
+  tested anything (Radar's `label` and `triage` the same). With no map, every change is now tier `normal`
+  with the reason "no risk map in this repo"; a map that is there but malformed is still an error. Agents
+  can't write that file for a repo, so this is the fix rather than adding the map.
+- **Bolt can say a repair is no longer needed.** A repair mission whose failure the crew or main has
+  since fixed (the repo-side mission asking for that same risk map, say) could only end blocked or with
+  "Bolt made no changes", both read as a fault to fix. Bolt now checks the failure still happens first;
+  when it doesn't, it changes nothing, writes `agent-out/already-fixed.md` with what it ran, and the run
+  stops with "Nothing to build: the failure this repair was for no longer happens", which Radar's
+  diagnosis reads as `moot`, so HQ closes the mission. (Not a `skipped` report: to HQ that means "go on
+  as if the agent weren't there", which a build mission can't do, and the run still counted as failed.)
 
 ## 1.16.0
 
