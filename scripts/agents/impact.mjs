@@ -8,11 +8,15 @@
  *
  * Prints { tier, reasons: [{ tier, rule, files }] }.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 export const ORDER = ['low', 'normal', 'high', 'critical'];
 // The map belongs to the repo the crew is working in (the current directory), not to the crew.
-const map = JSON.parse(readFileSync('.github/agents/risk-map.json', 'utf8'));
+// A repo without one gets every change at "normal" rather than a crash (Scout and Radar call this
+// before they do anything); a map that is there but malformed still throws.
+const MAP = '.github/agents/risk-map.json';
+const NO_MAP = 'no risk map in this repo';
+const map = existsSync(MAP) ? JSON.parse(readFileSync(MAP, 'utf8')) : { tiers: {}, default: 'normal', missing: true };
 
 function globToRegex(glob) {
   const re = glob
@@ -42,7 +46,7 @@ const rank = (r) => ORDER.indexOf(r.tier);
 /** Tier for one file and the rule that set it. */
 export function classifyFile(file) {
   const hits = rules.filter((r) => r.test(file));
-  if (!hits.length) return { tier: map.default, rule: 'default' };
+  if (!hits.length) return { tier: map.default, rule: map.missing ? NO_MAP : 'default' };
   const specific = hits.filter((h) => h.tier !== 'low' && !h.generic && !GENERIC.has(h.name));
   const low = hits.find((h) => h.tier === 'low');
   const chosen = specific.length
