@@ -3,6 +3,14 @@
 Callers pin `@v1`, which moves to each release. A release is a `VERSION` bump on `main`
 ([how](docs/reference.md#releasing-the-crew)).
 
+## 1.16.1
+
+- **A repo without `.github/agents/risk-map.json` no longer stops Scout or Radar.** `impact.mjs` read the
+  map at load with no fallback, so on such a repo it crashed with ENOENT, and Scout's run ended before it
+  tested anything (Radar's `label` and `triage` the same). With no map, every change is now tier `normal`
+  with the reason "no risk map in this repo"; a map that is there but malformed is still an error. Agents
+  can't write that file for a repo, so this is the fix rather than adding the map.
+
 ## 1.16.0
 
 - **Penny, the copywriter, is the second defined agent** (`agents/penny/`). Before Bolt builds, and
