@@ -96,8 +96,16 @@ fi
 
 # ---- Push the branch and tell HQ
 if [ -s agent-out/blocked.md ]; then FAIL_REASON=$(head -c 400 agent-out/blocked.md); die "Bolt is blocked: $FAIL_REASON"; fi
-test -s agent-out/pr.json || die "Bolt didn't write agent-out/pr.json"
 git add -A
+# A repair whose failure no longer happens (the crew or main fixed it since): nothing to build, and not
+# a failure. Only with nothing changed, so a half-made fix is never dropped quietly.
+if [ -s agent-out/already-fixed.md ] && git diff --cached --quiet; then
+  reason=$(head -c 500 agent-out/already-fixed.md | tr '\n' ' ')
+  say "Nothing to build: the failure is already fixed. $reason"
+  hq_report "$(jq -n --arg r "$reason" '{agent:"bolt",type:"skipped",reason:$r}')"
+  exit 0
+fi
+test -s agent-out/pr.json || die "Bolt didn't write agent-out/pr.json"
 git diff --cached --quiet && die "Bolt made no changes"
 title=$(jq -r .title agent-out/pr.json)
 git "${GIT_AS[@]}" commit -q -m "$title" -m "Agent HQ mission $MISSION_ID"
