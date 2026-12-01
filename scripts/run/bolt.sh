@@ -97,13 +97,14 @@ fi
 # ---- Push the branch and tell HQ
 if [ -s agent-out/blocked.md ]; then FAIL_REASON=$(head -c 400 agent-out/blocked.md); die "Bolt is blocked: $FAIL_REASON"; fi
 git add -A
-# A repair whose failure no longer happens (the crew or main fixed it since): nothing to build, and not
-# a failure. Only with nothing changed, so a half-made fix is never dropped quietly.
+# A repair whose failure no longer happens (the crew or main fixed it since): nothing to build. HQ has no
+# "done, no pull request" report for Bolt (`skipped` means "go on as if Bolt weren't there", which leaves a
+# build mission with nothing to go on with), so the run stops with a reason that says so, and Radar's
+# diagnosis reads it as `moot`: HQ closes the mission. Only with nothing changed, so a half-made fix is
+# never dropped quietly.
 if [ -s agent-out/already-fixed.md ] && git diff --cached --quiet; then
-  reason=$(head -c 500 agent-out/already-fixed.md | tr '\n' ' ')
-  say "Nothing to build: the failure is already fixed. $reason"
-  hq_report "$(jq -n --arg r "$reason" '{agent:"bolt",type:"skipped",reason:$r}')"
-  exit 0
+  FAIL_REASON="Nothing to build: the failure this repair was for no longer happens (moot). $(head -c 300 agent-out/already-fixed.md | tr '\n' ' ')"
+  die "$FAIL_REASON"
 fi
 test -s agent-out/pr.json || die "Bolt didn't write agent-out/pr.json"
 git diff --cached --quiet && die "Bolt made no changes"

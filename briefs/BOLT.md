@@ -114,5 +114,6 @@ PR summary under **Strings not in the copy deck**. Leave what it lists under Els
   stopped a mission"), first check that the failure still happens: run the command that failed, against
   the repo and the crew (`.crew/`) as they are now. If it no longer fails (the crew or main fixed it
   since), change nothing and write `agent-out/already-fixed.md`: what you ran and what it printed, in a
-  few lines. That ends the run without a pull request, and HQ re-runs the run that broke. Don't write it
-  when the failure is still there, and don't use it in place of `blocked.md` for a fix you may not make.
+  few lines, starting with the command. That stops the run without a pull request, and the diagnosis
+  of the stop reads it as nothing left to do, so HQ closes the mission. Don't write it when the failure
+  is still there, and don't use it in place of `blocked.md` for a fix you may not make.

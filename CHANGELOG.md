@@ -12,9 +12,11 @@ Callers pin `@v1`, which moves to each release. A release is a `VERSION` bump on
   can't write that file for a repo, so this is the fix rather than adding the map.
 - **Bolt can say a repair is no longer needed.** A repair mission whose failure the crew or main has
   since fixed (the repo-side mission asking for that same risk map, say) could only end blocked or with
-  "Bolt made no changes", both failures. Bolt now checks the failure still happens first; when it
-  doesn't, it changes nothing, writes `agent-out/already-fixed.md` with what it ran, and the run ends
-  with a `skipped` report to HQ instead of a failure.
+  "Bolt made no changes", both read as a fault to fix. Bolt now checks the failure still happens first;
+  when it doesn't, it changes nothing, writes `agent-out/already-fixed.md` with what it ran, and the run
+  stops with "Nothing to build: the failure this repair was for no longer happens", which Radar's
+  diagnosis reads as `moot`, so HQ closes the mission. (Not a `skipped` report: to HQ that means "go on
+  as if the agent weren't there", which a build mission can't do, and the run still counted as failed.)
 
 ## 1.16.0
 

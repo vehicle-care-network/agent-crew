@@ -241,7 +241,10 @@ Work from the evidence, backwards from where it stops:
      for can no longer be acted on (an error whose cause was fixed or can't be recovered, a duplicate of
      work that landed). Say what makes it so, with the commit or file that shows it. HQ closes a
      mission that has no pull request; one that has is left to a person. Use it only when you can show
-     there is nothing to do, never because the task is hard.
+     there is nothing to do, never because the task is hard. A Bolt run that stopped with "Nothing to
+     build: the failure this repair was for no longer happens" is Bolt saying exactly that, with what it
+     ran: check its command against the code that ran, and when it holds, the answer is `moot`, not a
+     fix to the crew for a run that ended that way on purpose.
    - `person`: only a person can fix it: a secret, a token's permission, billing, a setting in a
      dashboard, or a task that contradicts itself or can't be done as written. Say exactly which and
      where. This stops the mission until someone comes, so it is the answer of last resort: before you
