@@ -4,8 +4,9 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const script = new URL('./impact.mjs', import.meta.url).pathname;
+const script = fileURLToPath(new URL('./impact.mjs', import.meta.url));
 
 // Runs impact.mjs in a fresh repo folder holding `map` as its risk map (none when undefined).
 function impact(map, files) {
