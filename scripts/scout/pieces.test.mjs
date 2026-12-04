@@ -135,6 +135,23 @@ test('a run with ADJUSTMENTS keeps its rewrite of the core flow it names, but no
   }
 });
 
+test("a re-run as it is (Patch's stale verdict) keeps no edit to the core flow it names", () => {
+  const spec = "test('shows the steps', () => { test.fail(true, 'known bug'); page.locator('#step-5'); });";
+  const root = repo({ ...laidOut, 'e2e/scout/core/layout.spec.ts': spec });
+  const snap = join(mkdtempSync(join(tmpdir(), 'snap-')), 'pieces');
+  const adjust = 'Run again as it is, changing nothing: marked test.fail() and failed as declared';
+  const only = 'Layout › shows the steps';
+  try {
+    run(root, 'snapshot', snap, 'pr', adjust, only);
+    write(root, 'e2e/scout/core/layout.spec.ts', "test('shows the steps', () => { page.locator('#step-5'); });");
+    assert.equal(run(root, 'restore', snap, 'pr', adjust, only).trim(), 'e2e/scout/core/layout.spec.ts');
+    assert.equal(read(root, 'e2e/scout/core/layout.spec.ts'), spec);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+    rmSync(dirname(snap), { recursive: true, force: true });
+  }
+});
+
 test('the harness the run laid out is put back too', () => {
   const root = repo({ ...laidOut, 'e2e/scout/_support/scout.ts': "export const loginAs = '#email';" });
   const snap = join(mkdtempSync(join(tmpdir(), 'snap-')), 'pieces');

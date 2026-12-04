@@ -117,8 +117,20 @@ fi
 # lesson stays.
 git add -A
 flow_wrong=
-if [ "$PATCH_REASON" = qa ] && [ ! -f .git/MERGE_HEAD ] && git diff --cached --quiet && jq -e '(.only | type == "array" and length > 0 and length <= 10 and all(type == "string" and length > 0 and (test("\n") | not))) and (.adjust | type == "string" and length > 0)' agent-out/flow-wrong.json >/dev/null 2>&1; then
-  flow_wrong=1
+# Or the red flows need no change at all, only a new verdict (agent-out/rerun.json: `only`, `why`): the
+# verdict Patch was sent with is stale (Scout's own reading of the results has since been fixed, say, a
+# test.fail() flow counted as failed), and the committed flow and the code are both right. Patch can't
+# fix that and must not edit the flow, so the same report asks HQ to re-run Scout on those flows, with an
+# adjustment that starts with the marker pieces.sh knows: Scout changes nothing and its edits go back.
+RERUN_AS_IS="Run again as it is, changing nothing:"
+names_ok='.only | type == "array" and length > 0 and length <= 10 and all(type == "string" and length > 0 and (test("\n") | not))'
+if [ "$PATCH_REASON" = qa ] && [ ! -f .git/MERGE_HEAD ] && git diff --cached --quiet; then
+  if jq -e "($names_ok) and (.adjust | type == \"string\" and length > 0)" agent-out/flow-wrong.json >/dev/null 2>&1; then
+    flow_wrong=1
+  elif jq -e "($names_ok) and (.why | type == \"string\" and length > 0)" agent-out/rerun.json >/dev/null 2>&1; then
+    jq --arg m "$RERUN_AS_IS" '{only, adjust: "\($m) \(.why)"}' agent-out/rerun.json > agent-out/flow-wrong.json
+    flow_wrong=1
+  fi
 fi
 # Patch's lesson from this failure joins the crew's lessons, so Bolt doesn't make it again. A wrong
 # flow of Scout's is no lesson for the code, so it has none.
