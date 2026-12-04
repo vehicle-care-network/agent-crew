@@ -3,6 +3,15 @@
 Callers pin `@v1`, which moves to each release. A release is a `VERSION` bump on `main`
 ([how](docs/reference.md#releasing-the-crew)).
 
+## 1.16.2
+
+- **A flow marked `test.fail()` that fails as declared no longer counts as a failed flow.** Scout's
+  `results.mjs` read each test's last attempt (`failed`) instead of Playwright's verdict on the test
+  (`expected`), so a repo's documented known bug showed as a failure in the PR comment and HQ, and Patch
+  was sent to fix a flow meant to fail. Rows now follow the verdict: an expected failure is `passed`
+  (with no error), and a `test.fail()` flow that passes instead is `failed`, saying the annotation can go.
+  Skipped and flaky flows read as before.
+
 ## 1.16.1
 
 - **A repo without `.github/agents/risk-map.json` no longer stops Scout or Radar.** `impact.mjs` read the
