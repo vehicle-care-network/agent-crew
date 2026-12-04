@@ -122,6 +122,8 @@ flow_wrong=
 # test.fail() flow counted as failed), and the committed flow and the code are both right. Patch can't
 # fix that and must not edit the flow, so the same report asks HQ to re-run Scout on those flows, with an
 # adjustment that starts with the marker pieces.sh knows: Scout changes nothing and its edits go back.
+# Keep this string in step with the copy in scripts/scout/pieces.sh (adjusted_specs), scout/PROMPT.md and
+# the test in scripts/scout/pieces.test.mjs: if they differ, a re-run keeps Scout's core-spec edits again.
 RERUN_AS_IS="Run again as it is, changing nothing:"
 names_ok='.only | type == "array" and length > 0 and length <= 10 and all(type == "string" and length > 0 and (test("\n") | not))'
 if [ "$PATCH_REASON" = qa ] && [ ! -f .git/MERGE_HEAD ] && git diff --cached --quiet; then
