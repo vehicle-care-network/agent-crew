@@ -257,9 +257,11 @@ dry_run || node "$HQ_MJS" fakes-pull "$SCOUT_OUT/fakes/hq" >/dev/null
 env -u CLAUDE_CODE_OAUTH_TOKEN -u ANTHROPIC_API_KEY -u GH_TOKEN -u GITHUB_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL \
   bash .crew/scripts/scout/start-env.sh
 # The committed flows' own data, and the data the reused specs' seed scripts create. record.sh runs the
-# same seeds again before the recorded run. A seed that fails here ends the run.
+# same seeds again before the recorded run. A core or features seed that fails here ends the run. One of
+# Scout's own (e2e/scout/_seed/, a reused one that broke, say) doesn't: it goes to seed-failures.txt and
+# the agent is asked to fix it; if it still fails in record.sh, the flows that need its data fail there.
 export SCOUT_REUSED="$REUSED"
-bash .crew/scripts/scout/seed.sh
+SCOUT_SEED_FAILURES="$SCOUT_OUT/seed-failures.txt" bash .crew/scripts/scout/seed.sh
 
 # Empties Auth and Firestore and runs the base seed again. Scout's agent runs its flows against these
 # emulators, so a flow that creates something (an Auth account, say) would otherwise meet it already there
@@ -295,6 +297,7 @@ SPECS FROM THE PREVIOUS RUN: $( [ "$REUSED" = true ] && echo 'yes, under e2e/sco
 FLOWS TO RE-RUN: ${SCOUT_ONLY:-(none: a full run)}
 PLAYWRIGHT GREP FOR THEM: ${SCOUT_ONLY_GREP:-(none)}
 ADJUSTMENTS: ${SCOUT_ADJUST:-(none)}
+SEEDS THAT FAILED: $( [ -s "$SCOUT_OUT/seed-failures.txt" ] && echo "$SCOUT_OUT/seed-failures.txt" || echo none)
 EOF
 )
   if dry_run; then
