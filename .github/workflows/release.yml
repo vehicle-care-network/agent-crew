@@ -1,13 +1,21 @@
 name: Release the crew
 
-# A change to VERSION landing on main is a release: the commit gets its own tag (v1.9.1, never moved again)
-# and the major tag callers pin (v1) moves to it. HQ's sandboxes and every repo's `uses: …@v1` take it at
-# their next run. To go back, set HQ's crew ref (Setup, Runners) to an earlier version's tag.
+# A change entry (changes/*.md) landing on main is a release. Pull requests never edit VERSION or
+# CHANGELOG.md: nearly every one of them used to, so any two that waited together conflicted. This workflow
+# works the version out from the entries added since the last release (scripts/release/assemble.mjs),
+# writes VERSION and CHANGELOG.md into a release commit on top of main, tags that commit (v1.17.0, never
+# moved again) and moves the major tag callers pin (v1) to it. HQ's sandboxes and every repo's
+# `uses: …@v1` take it at their next run. To go back, set HQ's crew ref (Setup, Runners) to an earlier
+# version's tag.
+#
+# Main is not written: its ruleset takes pull requests only, and a workflow may not open one here. So the
+# release commit belongs to its tag alone, VERSION on main is the last version set by hand (raise it in a
+# pull request for a major release), and CHANGELOG.md on main stops at 1.16.1. See changes/README.md.
 on:
   push:
     branches: [main]
-    paths: [VERSION]
-  # By hand, for main as it stands: tags it as VERSION says, or fails if that version is already another commit.
+    paths: ['changes/**', VERSION]
+  # By hand, for main as it stands: releases the entries not yet released, or does nothing when there are none.
   workflow_dispatch:
 
 permissions:
@@ -19,32 +27,37 @@ jobs:
   tag:
     runs-on: ubuntu-24.04
     steps:
-      - name: Tag this commit and move the major tag
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
+      - uses: actions/checkout@v7
+        with:
+          # Every tag and the history between them: the entries to release are the ones added since the last version's tag.
+          fetch-depth: 0
+
+      - name: Work out the release
+        id: next
         run: |
           set -euo pipefail
           [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::Releases are cut from main, not $GITHUB_REF"; exit 1; }
-          version=$(gh api "repos/$REPO/contents/VERSION?ref=$SHA" -H 'Accept: application/vnd.github.raw' | tr -d '[:space:]')
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::VERSION is '$version', expected something like 1.9.1"; exit 1; }
-          tag="v$version"; major="v${version%%.*}"
-          at() { gh api "repos/$REPO/git/ref/tags/$1" --jq .object.sha 2>/dev/null | grep -E '^[0-9a-f]{40}$' || true; }
+          node scripts/release/assemble.mjs
 
+      - name: Tag the release commit and move the major tag
+        if: steps.next.outputs.version != ''
+        env:
+          VERSION: ${{ steps.next.outputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::The version is '$VERSION', expected something like 1.17.0"; exit 1; }
+          tag="v$VERSION"; major="v${VERSION%%.*}"
           # The version's own tag never moves: a second commit claiming the same version is a mistake.
-          existing=$(at "$tag")
-          if [ -z "$existing" ]; then
-            gh api "repos/$REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$SHA" >/dev/null
-            echo "[Release] Tagged $tag at ${SHA:0:7}"
-          elif [ "$existing" != "$SHA" ]; then
-            echo "::error::$tag already names ${existing:0:7}; bump VERSION to release ${SHA:0:7}"; exit 1
-          fi
-
-          if [ -z "$(at "$major")" ]; then
-            gh api "repos/$REPO/git/refs" -f ref="refs/tags/$major" -f sha="$SHA" >/dev/null
-          else
-            gh api -X PATCH "repos/$REPO/git/refs/tags/$major" -f sha="$SHA" -F force=true >/dev/null
-          fi
-          echo "[Release] $major now at ${SHA:0:7} ($tag)"
-          echo "Released **$tag** (\`${SHA:0:7}\`); \`$major\` moved to it." >> "$GITHUB_STEP_SUMMARY"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then echo "::error::$tag already exists; it is never moved"; exit 1; fi
+          git add VERSION CHANGELOG.md
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Release $tag" -m "VERSION and CHANGELOG.md for $tag, from the change entries on main at ${GITHUB_SHA:0:7}. This commit belongs to the tag: main is not moved."
+          sha=$(git rev-parse HEAD)
+          git push -q origin "$sha:refs/tags/$tag"
+          git push -q -f origin "$sha:refs/tags/$major"
+          echo "[Release] $major now at ${sha:0:7} ($tag), on top of main at ${GITHUB_SHA:0:7}"
+          {
+            echo "Released **$tag** (\`${sha:0:7}\`, on top of main at \`${GITHUB_SHA:0:7}\`); \`$major\` moved to it."
+            echo
+            awk -v v="## $VERSION" '$0 == v {on = 1; next} /^## / {on = 0} on' CHANGELOG.md
+          } >> "$GITHUB_STEP_SUMMARY"

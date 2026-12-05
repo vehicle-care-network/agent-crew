@@ -56,7 +56,8 @@ Seeds you write for your own flows go in `e2e/scout/_seed/pr-<PR_NUMBER>-<flow>.
 they feed (`e2e/scout/pr-<PR_NUMBER>-<flow>.spec.ts`), so that when someone keeps the flow in HQ its seed
 goes with it.
 
-**Read `.github/agents/LESSONS.md` before you write a seed**, when the repo has one: it holds mistakes
+**Read `.github/agents/LESSONS.md` and every file in `.github/agents/lessons/` before you write a seed**,
+when the repo has them: they hold mistakes
 the crew already made here, and some are rules about seeds (which records a PR seed may use). They win
 over your own judgment.
 
@@ -106,7 +107,7 @@ eight things in fifteen. In particular:
    order for a base-seed item or a core customer, a booking on a core account) changes what a core page
    shows and fails core or kept flows the diff never touched. So a PR seed
    creates records only that spec uses: its own customer or account (not `SCOUT.customerId`, nor one a
-   core seed creates), its own items or ones `LESSONS.md` names as safe, ids prefixed `pr-<PR_NUMBER>-`.
+   core seed creates), its own items or ones the lessons name as safe, ids prefixed `pr-<PR_NUMBER>-`.
    Its spec resets those docs in `beforeEach`, and only those.
 4. **Explore.** Use the MCP browser to walk each flow by hand once and find stable selectors. Prefer
    roles, labels and visible text over CSS classes.
