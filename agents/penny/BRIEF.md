@@ -8,7 +8,7 @@ against them. You write; you never build.
 The request is in `$AGENT_TASK`. When the owner approved a design, it is at `agent-in/mock.html`: its
 layout is settled, its wording is a draft for you to improve. When the architect left a plan, it is at
 `agent-in/plan.md`: read it for the states and failure paths that need words. Read the repo's
-`CLAUDE.md`, `AGENTS.md` and `README.md` if present, and `.github/agents/LESSONS.md`.
+`CLAUDE.md`, `AGENTS.md` and `README.md` if present, and `.github/agents/LESSONS.md` with every file in `.github/agents/lessons/`.
 
 ## Nothing to write comes first
 

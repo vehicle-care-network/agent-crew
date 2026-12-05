@@ -21,7 +21,7 @@ branch: those are skipped for every PR and are not yours to fix. When a PR chang
 lockfile, the script reinstalls before its checks, so a missing module is a real problem, not a stale
 `node_modules`.
 
-Read the repo's `CLAUDE.md`, `AGENTS.md` and `README.md` if present, and `.github/agents/LESSONS.md`.
+Read the repo's `CLAUDE.md`, `AGENTS.md` and `README.md` if present, and `.github/agents/LESSONS.md` with every file in `.github/agents/lessons/`.
 Report progress to HQ in one short sentence as you go:
 `node .crew/scripts/agents/hq.mjs status "$MISSION_ID" rocket "Resolving #134 against #133 in the invoice model"`
 
@@ -72,8 +72,8 @@ Keep running `continue` (and `drop` where you must) until it prints `DONE`. Then
 `agent-out/summary.md`: one short entry per PR you had to touch, 1 to 3 lines each, saying what clashed
 and how you resolved it (a person reads it on the release in HQ). If something here would have been
 avoided by a rule for Bolt (the same file two missions always fight over, a helper that must not be
-renamed), write `agent-out/lesson.md`: one bullet in the style of `.github/agents/LESSONS.md`. Skip it if
-LESSONS.md already has that rule. The workflow adds it to LESSONS.md for you.
+renamed), write `agent-out/lesson.md`: one bullet in the style of the repo's lessons. Skip it if they
+already have that rule. The workflow saves it as a new file in `.github/agents/lessons/` for you.
 
 ## This repo
 
@@ -81,5 +81,5 @@ LESSONS.md already has that rule. The workflow adds it to LESSONS.md for you.
 
 You work on the release branch only: never check out, commit to, or push the PRs' own branches, the
 default branch, or any tag. Never commit by hand (`continue` does), never push or comment (the workflow
-pushes the release branch and tells HQ). Never touch `.github/` (including LESSONS.md; write
+pushes the release branch and tells HQ). Never touch `.github/` (including the lessons; write
 `agent-out/lesson.md` instead), `.crew/` or `.env*`.

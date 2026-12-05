@@ -157,9 +157,16 @@ jobs:
           BRANCH: ${{ steps.pr.outputs.branch }}
           BASE: ${{ steps.pr.outputs.base }}
         run: |
-          # Patch's lesson from this failure joins the crew's lessons, so Bolt doesn't make it again.
+          # A step only a person can take (agent-out/needs-person.json): HQ hands it over at once, and nothing
+          # is pushed. An HQ that doesn't take the report yet refuses it, and the run ends as it did before.
+          if step=$(node .crew/scripts/agents/needs-person.mjs patch 2>/dev/null); then
+            node .crew/scripts/agents/hq.mjs report "$MISSION_ID" "$step" && exit 0
+          fi
+          # Patch's lesson from this failure joins the crew's lessons, so Bolt doesn't make it again. One
+          # file per lesson: two PRs that each appended to LESSONS.md conflicted with each other.
           if [ -s agent-out/lesson.md ]; then
-            printf '\n%s\n' "$(cat agent-out/lesson.md)" >> .github/agents/LESSONS.md
+            mkdir -p .github/agents/lessons
+            cp agent-out/lesson.md ".github/agents/lessons/$(date -u +%Y-%m-%d)-pr${PR_NUMBER}-$(git rev-parse --short HEAD).md"
           fi
           rm -rf agent-out/lesson.md
           git add -A

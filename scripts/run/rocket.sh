@@ -43,8 +43,9 @@ unset GITHUB_OUTPUT
 
 # ---- Push the release branch (and the repo's staging branch, when crew.json names one)
 if [ -s agent-out/lesson.md ]; then
-  printf '\n%s\n' "$(cat agent-out/lesson.md)" >> .github/agents/LESSONS.md
-  git add .github/agents/LESSONS.md
+  mkdir -p .github/agents/lessons
+  cp agent-out/lesson.md ".github/agents/lessons/$(date -u +%Y-%m-%d)-release-${ROCKET_VERSION}.md"
+  git add .github/agents/lessons
   git "${GIT_AS[@]}" commit -q -m "Add Rocket's lesson from $ROCKET_VERSION" -m "Agent HQ mission $MISSION_ID"
 fi
 rm -rf agent-out/lesson.md

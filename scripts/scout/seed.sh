@@ -12,11 +12,19 @@
 # Every seed runs even if one fails; the ones that failed run once more after all the others (a seed may
 # need one in another folder), and the script exits 1, naming them, only if one fails again.
 #
+# A PR seed may add to the shared `settings/*` docs but never shrink them: shared-docs.mjs snapshots that
+# collection after the committed seeds, and after each PR seed puts back any array entry or document the
+# seed dropped (a `settings/repos` set to one repo hides every other repo from the core flows), with a
+# warning naming the seed.
+#
 # Env: PR_NUMBER (0 or unset outside a PR), SCOUT_REUSED (true when the specs came from the previous run).
 # Usage: .crew/scripts/scout/seed.sh      (from the repo root, after start-env.sh)
 set -euo pipefail
 
 PR="${PR_NUMBER:-0}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+shared="$(mktemp)"
+trap 'rm -f "$shared"' EXIT
 set -a; . ./.env.local; set +a
 # The .mjs files in folder $1, sorted by name without `.mjs`.
 in_order() {
@@ -27,23 +35,35 @@ seeds=()
 for dir in e2e/scout/core/_seed e2e/scout/features/_seed; do
   while IFS= read -r f; do seeds+=("$f"); done < <(in_order "$dir")
 done
+pr_seeds=()
 # This PR's own seeds run whether its specs came back from HQ or were committed on its branch.
 while IFS= read -r f; do
   case "$(basename "$f")" in
-    "pr-$PR-"*) seeds+=("$f") ;;
-    *) [ "${SCOUT_REUSED:-}" != true ] || seeds+=("$f") ;;
+    "pr-$PR-"*) pr_seeds+=("$f") ;;
+    *) [ "${SCOUT_REUSED:-}" != true ] || pr_seeds+=("$f") ;;
   esac
 done < <(in_order e2e/scout/_seed)
 
+# Seeds file $1; after a PR seed, puts back what it dropped from the shared settings docs.
+seed() {
+  local rc=0
+  node "$1" || rc=1
+  case "$1" in e2e/scout/_seed/*) node "$HERE/shared-docs.mjs" restore "$shared" "$1" || true ;; esac
+  return "$rc"
+}
 failed=()
 for f in ${seeds[@]+"${seeds[@]}"}; do
-  echo "[Scout] Seeding $f"; node "$f" || failed+=("$f")
+  echo "[Scout] Seeding $f"; seed "$f" || failed+=("$f")
+done
+node "$HERE/shared-docs.mjs" snapshot "$shared" || true
+for f in ${pr_seeds[@]+"${pr_seeds[@]}"}; do
+  echo "[Scout] Seeding $f"; seed "$f" || failed+=("$f")
 done
 [ ${#failed[@]} -gt 0 ] || exit 0
 echo "[Scout] ${#failed[@]} seed(s) failed; running them again after the others"
 still=()
 for f in "${failed[@]}"; do
-  echo "[Scout] Seeding $f (again)"; node "$f" || still+=("$f")
+  echo "[Scout] Seeding $f (again)"; seed "$f" || still+=("$f")
 done
 [ ${#still[@]} -gt 0 ] || exit 0
 echo "[Scout] These seeds failed twice: ${still[*]}"
