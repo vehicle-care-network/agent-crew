@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { assemble, crewVersion, latestVersion, nextVersion, parseEntry, readChangelog, show } from './assemble.mjs';
+import { assemble, crewVersion, HEAD, latestVersion, nextVersion, parseEntry, readChangelog, show } from './assemble.mjs';
 
 test('crew versions are told from HQ\'s dated release tags', () => {
   assert.deepEqual(crewVersion('v1.16.1'), [1, 16, 1]);
@@ -46,7 +46,7 @@ const RELEASED = '# Changelog\n\nCallers pin `@v1`.\n\n## 1.16.1\n\n- **One.** T
 
 test('the changelog gains a section for the release above the older ones', () => {
   const out = assemble({ released: RELEASED, main: RELEASED, version: '1.17.0', entries: [{ bump: 'minor', body: '- **New.** A.' }, { bump: 'patch', body: '- **Fix.** B.' }] });
-  assert.equal(out, '# Changelog\n\nCallers pin `@v1`.\n\n## 1.17.0\n\n- **New.** A.\n- **Fix.** B.\n\n## 1.16.1\n\n- **One.** Text.\n\n## 1.16.0\n\n- **Zero.**\n');
+  assert.equal(out, HEAD + '\n\n## 1.17.0\n\n- **New.** A.\n- **Fix.** B.\n\n## 1.16.1\n\n- **One.** Text.\n\n## 1.16.0\n\n- **Zero.**\n');
   assert.deepEqual(readChangelog(out).sections.map((s) => s.version), ['1.17.0', '1.16.1', '1.16.0']);
 });
 

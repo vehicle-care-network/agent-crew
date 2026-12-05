@@ -78,6 +78,9 @@ export function readChangelog(text) {
   return { head: parts[0].trim(), sections };
 }
 
+/** What the assembled changelog says of itself, in place of whatever the last one opened with. */
+export const HEAD = '# Changelog\n\nCallers pin `@v1`, which moves to each release. Each pull request adds its entry as a file under `changes/`;\nthe release workflow assembles them here ([how](docs/reference.md#releasing-the-crew)).';
+
 /**
  * The changelog for the release: the last release's, plus any section main's own CHANGELOG.md gained by
  * hand since (a pull request from before change entries), plus this release's entries under its version.
@@ -95,7 +98,7 @@ export function assemble({ released, main, version, entries }) {
     const [x, y] = [crewVersion(a.version), crewVersion(b.version)];
     return x && y ? compare(y, x) : 0;
   });
-  return `${base.head}\n\n${sections.map((s) => `## ${s.version}\n\n${s.body}`).join('\n\n')}\n`;
+  return `${HEAD}\n\n${sections.map((s) => `## ${s.version}\n\n${s.body}`).join('\n\n')}\n`;
 }
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).trim();
