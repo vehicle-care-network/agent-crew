@@ -80,6 +80,12 @@ eight things in fifteen. In particular:
   `FLOWS TO RE-RUN`, `ADJUSTMENTS` or `SCOUT_FOCUS`), check your own `e2e/scout/_seed/pr-$PR_NUMBER-*` seeds
   first: if one adds to the records that page counts or lists (step 3), it is the cause, not the app.
   Rewrite that seed (and its spec) onto records of its own.
+  **Reused seeds are re-read too.** Before running the reused specs, read every `e2e/scout/_seed/pr-*.mjs`
+  that came back with them against `.github/agents/LESSONS.md` and `.github/agents/lessons/`, as if you
+  were writing it now: an earlier round wrote it before some lessons existed. Rewrite any that sets or
+  overwrites a shared `settings/*` document (`settings/repos` above all) so it adds to it with
+  `FieldValue.arrayUnion` instead. The seeding step puts back what such a seed dropped and names it in a
+  `[Scout] PR seed … changed settings/…` warning; a seed named there is yours to fix.
 - **If `SEEDS THAT FAILED` names a file, start there.** It lists each of your own seeds
   (`e2e/scout/_seed/*.mjs`) that crashed before you started, with its last lines of output. Its data isn't
   there, and the recorded run seeds again and fails its flows the same way. Fix each named seed (and its

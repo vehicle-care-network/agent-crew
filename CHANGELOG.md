@@ -3,16 +3,13 @@
 Callers pin `@v1`, which moves to each release. A release is a `VERSION` bump on `main`
 ([how](docs/reference.md#releasing-the-crew)).
 
-## 1.16.2
+## 1.17.0
 
-- **A broken seed of Scout's own no longer ends its run before the agent can fix it.** On a re-run, the
-  seeds that came back with the previous run's specs (`e2e/scout/_seed/pr-<n>-*`) run before Scout's
-  agent starts, and one that crashed (an empty document id, from a value only that earlier session had)
-  made `seed.sh` exit 1, so the run stopped before the agent, which is the one told to check and rewrite
-  those seeds. Before the agent, a failing seed under `e2e/scout/_seed/` is now written to
-  `scout-out/seed-failures.txt`, which the prompt names (`SEEDS THAT FAILED`), and the agent fixes it
-  first. A failing core or features seed still ends the run, and the recorded run seeds as before. The
-  sandbox run (`scripts/run/scout.sh`) only: `scout-qa.yml` seeds in its own steps.
+- **Atlas and Penny are on in every repo.** Their definitions now say `"enabled": true`, so every repo
+  whose agents run in an HQ sandbox gets Atlas's plan and Penny's copy deck before Bolt builds, with no
+  change to its `crew.json`. Each still skips a mission that doesn't need it. A repo that doesn't want
+  one turns it off with `"agents": { "atlas": false }` (or `"penny": false`) in its `crew.json`. Repos
+  whose agents still run on GitHub Actions are unchanged: HQ leaves defined agents out there.
 
 ## 1.16.1
 
