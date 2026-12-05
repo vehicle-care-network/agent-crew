@@ -1,7 +1,12 @@
 // node --test scripts/scout/results.test.mjs
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { coversPr, markInPr, scopeOf, unreachable } from './results.mjs';
+import { fileURLToPath } from 'node:url';
+import { coversPr, loadTests, markInPr, scopeOf, statusOf, unreachable } from './results.mjs';
 
 const rows = [{ file: 'core/pending-orders.spec.ts' }, { file: 'core/smoke.spec.ts' }, { file: 'pr-12-dates.spec.ts' }, { file: 'features/orders/edit.spec.ts' }];
 
@@ -39,4 +44,37 @@ test('only the app under test counts: another host or port refusing is the flow\
   assert.deepEqual(unreachable([other, longerPort, outside], 'http://localhost:3000/'), []);
   // With no base URL known, any local address is taken as the app.
   assert.deepEqual(unreachable([other, outside]).map((r) => r.title), ['Webhook']);
+});
+
+test('a test.fail() flow that failed as declared passes; one that passed instead fails', () => {
+  assert.equal(statusOf({ status: 'expected' }, { status: 'failed' }), 'passed');
+  assert.equal(statusOf({ status: 'expected' }, { status: 'timedOut' }), 'passed');
+  assert.equal(statusOf({ status: 'unexpected' }, { status: 'passed' }), 'failed');
+  // Everything else reads as the last attempt did.
+  assert.equal(statusOf({ status: 'expected' }, { status: 'passed' }), 'passed');
+  assert.equal(statusOf({ status: 'unexpected' }, { status: 'failed' }), 'failed');
+  assert.equal(statusOf({ status: 'unexpected' }, { status: 'timedOut' }), 'timedOut');
+  assert.equal(statusOf({ status: 'flaky' }, { status: 'passed' }), 'passed');
+  assert.equal(statusOf({ status: 'skipped' }, { status: 'skipped' }), 'skipped');
+  assert.equal(statusOf({ status: 'skipped' }, {}), 'skipped');
+});
+
+test('report.mjs counts an expected failure as passed and an unexpected pass as failed', () => {
+  const out = mkdtempSync(join(tmpdir(), 'scout-results-'));
+  const spec = (title, status, result) => ({ title, file: 'core/admin-scheduling.spec.ts', tests: [{ projectName: 'desktop', status, results: [result] }] });
+  const write = (specs) => writeFileSync(join(out, 'results.json'), JSON.stringify({ suites: [{ title: 'core/admin-scheduling.spec.ts', specs }] }));
+  const report = () => execFileSync(process.execPath, [fileURLToPath(new URL('./report.mjs', import.meta.url)), '--dry-run'], { env: { ...process.env, SCOUT_OUT: out, SCOUT_ONLY: '' }, encoding: 'utf8' });
+  try {
+    const known = spec('timers save', 'expected', { status: 'failed', duration: 2000, error: { message: 'expect(received).toBe(expected)' } });
+    const smoke = spec('opens', 'expected', { status: 'passed', duration: 1000 });
+    write([known, smoke]);
+    assert.deepEqual(loadTests(out).map((t) => [t.status, t.error]), [['passed', ''], ['passed', '']]);
+    assert.match(report(), /All 2 flows passed/);
+
+    write([spec('timers save', 'unexpected', { status: 'passed', duration: 2000 }), smoke]);
+    assert.match(loadTests(out)[0].error, /test\.fail\(\) but passed/);
+    assert.match(report(), /1 of 2 flows failed/);
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
 });
