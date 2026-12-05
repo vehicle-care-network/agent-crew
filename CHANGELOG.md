@@ -1,15 +1,76 @@
 # Changelog
 
-Callers pin `@v1`, which moves to each release. A release is a `VERSION` bump on `main`
-([how](docs/reference.md#releasing-the-crew)).
+Callers pin `@v1`, which moves to each release. Each pull request adds its entry as a file under `changes/`;
+the release workflow assembles them here ([how](docs/reference.md#releasing-the-crew)).
 
-## 1.17.0
+## 1.21.0
 
+- **Radar's triage says which steps before the build to skip.** `radar-out/impact.json` takes a `skip`
+  list beside the tier: `design` (Nova's mock) and any `before-build` agent by name (`atlas`, `penny`),
+  each with a one-line reason, and `scripts/run/radar.sh` sends it on the `impact` report. Agent HQ now
+  waits for the triage before it starts Nova or a defined agent, so a step Radar lists never runs and Bolt
+  starts sooner. Before, every mission passed all of them, and on a small fix each started a run only to
+  say "nothing to design here" or "nothing for Atlas to do here". The brief tells Radar to list a step
+  only when the task clearly gives it nothing to do, and never one whose definition has `canSkip: false`;
+  HQ acts on the list for low and normal work only. An HQ that doesn't know the field ignores it.
+
+## 1.20.0
+
+- **After a conflict fix, Iris reads the resolution only.** When Patch merges the base branch in to
+  resolve conflicts on a PR Iris had approved, `scripts/run/patch.sh` now tells Agent HQ which files
+  conflicted (`conflicted` on its `fixed` report, from `agent-out/conflicts.txt`), and HQ sends Iris with
+  instructions that start `Conflict resolution only.`. Her brief makes that the whole review: the merge
+  commit (`git show --cc HEAD`, plus `git diff HEAD^2 HEAD` so a side the resolution dropped still shows)
+  and the named files, not the PR again and not the base's commits. Before,
+  every such merge got a full review of a PR whose own change had not moved: 187 of her verdicts were on a
+  head whose only new commit was a merge of main. An HQ that doesn't know the field ignores it.
+
+## 1.19.0
+
+- **A PR seed can no longer shrink the shared settings docs.** On agent-hq a reused seed for #396 set
+  `settings/repos` to one repo, so the Projects strip showed no tiles and core People failed on a PR that
+  never touched repos. `scripts/scout/seed.sh` now snapshots the `settings` collection after the committed
+  seeds and, after each PR seed, puts back any array entry or document it dropped (`scripts/scout/shared-docs.mjs`),
+  with a `[Scout] PR seed <file> changed settings/<doc>` warning naming the seed. Scout's prompt also asks it
+  to re-read reused seeds against the lessons and rewrite any that set a shared settings doc instead of
+  adding with `FieldValue.arrayUnion`.
 - **Atlas and Penny are on in every repo.** Their definitions now say `"enabled": true`, so every repo
   whose agents run in an HQ sandbox gets Atlas's plan and Penny's copy deck before Bolt builds, with no
   change to its `crew.json`. Each still skips a mission that doesn't need it. A repo that doesn't want
   one turns it off with `"agents": { "atlas": false }` (or `"penny": false`) in its `crew.json`. Repos
   whose agents still run on GitHub Actions are unchanged: HQ leaves defined agents out there.
+
+## 1.18.0
+
+- **Bolt and Patch hand a person's step to the person.** When a task waits on something an agent may not do
+  (a setting in a console, a secret, a database index, a DNS record, access, a decision), the agent now
+  writes `agent-out/needs-person.json` (kind, title, detail, the exact command, where) instead of
+  `blocked.md`. `scripts/run/common.sh` (`needs_person`) and the Bolt and Patch workflows send it to
+  Agent HQ as a `needsPerson` report (`scripts/agents/needs-person.mjs`), and nothing is committed or
+  pushed. HQ puts it in front of a person at once with the command to copy, and spends no retry, root-cause
+  reading or repair on it. Before, the run counted as a failure: it was retried, read and sometimes
+  sent to repair before anyone was asked. An HQ that doesn't take the report yet gets the same step as a
+  blocked note, as before.
+- **A cause outside the code closes the mission.** Asked to fix an error whose cause is outside the repo
+  (a provider's outage, one failed call that recovered), Bolt writes the same file with `"kind":
+  "outside"`; with `"action": false` HQ closes the mission with the finding instead of leaving it stuck.
+
+## 1.17.0
+
+- **Pull requests no longer edit `VERSION` or `CHANGELOG.md`.** 96% of the crew's pull requests here
+  edited `CHANGELOG.md` and 87% `VERSION`, so any two that waited together conflicted and Patch was sent
+  to merge main in. A pull request now adds one file under `changes/` with its changelog bullets
+  (`changes/README.md`). When it lands, the release workflow finds the entries added since the last
+  version's tag, raises the version by the largest `bump:` among them (patch unless one says `minor`),
+  writes `VERSION` and `CHANGELOG.md` into a release commit on top of main, tags it and moves `v1`. Main
+  is not written, so the release commit belongs to its tag: read the current changelog at `v1`. A
+  `VERSION` raised by hand above the last release is still released as written (a major release). A pull
+  request from before this that wrote its own `CHANGELOG.md` section still releases: its bullets go under
+  the next version.
+- **One file per lesson.** Patch's and Rocket's lessons were appended to `.github/agents/LESSONS.md`, the
+  one file every repo's pull requests then fought over (11% to 26% of them touched it). A lesson is now
+  saved as its own file in `.github/agents/lessons/`, and every brief reads that folder along with
+  `LESSONS.md`, which keeps what it already holds and is never added to. Nothing to change in a repo.
 
 ## 1.16.1
 
