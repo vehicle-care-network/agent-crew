@@ -136,7 +136,12 @@ if [ "$PATCH_REASON" = qa ] && [ ! -f .git/MERGE_HEAD ] && git diff --cached --q
 fi
 # Patch's lesson from this failure joins the crew's lessons, so Bolt doesn't make it again. A wrong
 # flow of Scout's is no lesson for the code, so it has none.
-if [ -s agent-out/lesson.md ] && [ -z "$flow_wrong" ]; then printf '\n%s\n' "$(cat agent-out/lesson.md)" >> .github/agents/LESSONS.md; fi
+# One file per lesson (.github/agents/lessons/), never a line added to a shared file: two PRs that each
+# appended to LESSONS.md conflicted with each other. The name is this round's, so a later round adds its own.
+if [ -s agent-out/lesson.md ] && [ -z "$flow_wrong" ]; then
+  mkdir -p .github/agents/lessons
+  cp agent-out/lesson.md ".github/agents/lessons/$(date -u +%Y-%m-%d)-pr${PR_NUMBER}-$(git rev-parse --short HEAD).md"
+fi
 rm -rf agent-out/lesson.md
 git add -A
 # A merge with no file changes is still a commit worth pushing (it records the base as merged).
