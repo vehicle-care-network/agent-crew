@@ -3,6 +3,14 @@
 Callers pin `@v1`, which moves to each release. A release is a `VERSION` bump on `main`
 ([how](docs/reference.md#releasing-the-crew)).
 
+## 1.17.0
+
+- **Atlas and Penny are on in every repo.** Their definitions now say `"enabled": true`, so every repo
+  whose agents run in an HQ sandbox gets Atlas's plan and Penny's copy deck before Bolt builds, with no
+  change to its `crew.json`. Each still skips a mission that doesn't need it. A repo that doesn't want
+  one turns it off with `"agents": { "atlas": false }` (or `"penny": false`) in its `crew.json`. Repos
+  whose agents still run on GitHub Actions are unchanged: HQ leaves defined agents out there.
+
 ## 1.16.1
 
 - **A repo without `.github/agents/risk-map.json` no longer stops Scout or Radar.** `impact.mjs` read the
