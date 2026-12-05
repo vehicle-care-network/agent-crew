@@ -8,7 +8,7 @@
     "format": "true",
     "lint": "for f in scripts/run/*.sh scripts/scout/*.sh; do bash -n \"$f\" || exit 1; done",
     "typecheck": "true",
-    "test": "for f in scripts/run/*.sh scripts/scout/*.sh; do bash -n \"$f\" || exit 1; done && node --test scripts/scout/*.test.mjs scripts/agents/*.test.mjs scripts/setup/*.test.mjs && node scripts/agents/registry.mjs check"
+    "test": "for f in scripts/run/*.sh scripts/scout/*.sh; do bash -n \"$f\" || exit 1; done && node --test scripts/scout/*.test.mjs scripts/agents/*.test.mjs scripts/setup/*.test.mjs scripts/release/*.test.mjs && node scripts/agents/registry.mjs check"
   },
   "paths": {
     "source": ["scripts/", "briefs/", "agents/", "scout/", "templates/"],

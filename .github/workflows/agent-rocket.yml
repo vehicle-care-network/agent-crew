@@ -150,8 +150,9 @@ jobs:
         run: |
           # Rocket's lesson from this landing joins the crew's lessons, so Bolt doesn't make it again.
           if [ -s agent-out/lesson.md ]; then
-            printf '\n%s\n' "$(cat agent-out/lesson.md)" >> .github/agents/LESSONS.md
-            git add .github/agents/LESSONS.md
+            mkdir -p .github/agents/lessons
+            cp agent-out/lesson.md ".github/agents/lessons/$(date -u +%Y-%m-%d)-release-${ROCKET_VERSION}.md"
+            git add .github/agents/lessons
             git -c user.name="Rocket (Agent HQ)" -c user.email="$AGENT_HQ_BOT_EMAIL" \
               commit -q -m "Add Rocket's lesson from $ROCKET_VERSION" -m "Agent HQ mission $MISSION_ID"
           fi
