@@ -94,6 +94,9 @@ else
   run_claude "$PATCH_REASON" "$PROMPT" "$MODEL" 150 Bash,Read,Write,Edit,Glob,Grep
 fi
 
+# A step only a person can take ends the run here, before anything is committed (common.sh).
+needs_person
+
 # ---- An amendment to the PR's description: no agent may edit a description, so when Iris's point is
 # about it, Patch writes the change to agent-out/pr-amendment.md and it goes on the PR as a comment with
 # the marker Iris reads as part of the description (briefs/IRIS.md).

@@ -79,6 +79,13 @@ patterns in neighbouring code before changing code. Report progress to HQ in one
    moved), correct it and put one line per test in the summary, on its own line:
    `Test corrected: <path> — <why>`. HQ reads the PR's files, flags every existing test you changed to
    the owner with that reason, and holds a PR whose test changes have none.
+   **A step only a person can take.** When what stands in the way is something you may not do (a setting in
+   a console, a secret or key, a database index, a DNS record, access, a decision that is the owner's),
+   change nothing and write `agent-out/needs-person.json`, then stop:
+   `{ "kind": "setting|secret|index|dns|access|decision|check|other", "title": "what to do, in one line",
+   "detail": "why you can't, and what you found", "command": "the exact command or value, if there is one",
+   "where": "the console, page or repo" }`. The mission goes straight to the person with it, and nothing is
+   pushed. Use `"kind": "check"` for a failing check that no commit on this PR can clear, and name the check.
 6. **For `build` and `qa`, write `agent-out/lesson.md`**: one bullet in the style of the repo's lessons
    (what broke, why, and the rule that prevents it), so the crew doesn't repeat it. Skip it if the lessons
    already have that rule, and when you write `agent-out/flow-wrong.json` or `rerun.json` (nothing in the code broke, so
