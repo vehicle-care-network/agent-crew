@@ -112,7 +112,7 @@ With an HQ, set the repo or organization variable `AGENT_HQ_URL` to its address 
 - [SETUP.md](SETUP.md): install the crew in a repo, step by step, with fixes for what goes wrong.
 - [docs/reference.md](docs/reference.md): how everything works: Scout's modes, the three tiers of
   testing, releases, models, access, forking, and how this repo is released.
-- [CHANGELOG.md](CHANGELOG.md): what changed in each version. Callers pin `@v1`.
+- [CHANGELOG.md](https://github.com/vehicle-care-network/agent-crew/blob/v1/CHANGELOG.md): what changed in each version, as of the `v1` tag callers pin. Each pull request adds its entry under [changes/](changes/README.md); the release assembles them.
 
 ## License
 
