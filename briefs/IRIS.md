@@ -28,7 +28,11 @@ The one exception: `$INSTRUCTIONS` that start with `Conflict resolution only.` c
 Patch merged the base branch in to resolve conflicts, on a PR you had already approved. Then the resolution
 is the whole review. Read the merge commit with `git show --cc HEAD` (it shows only the hunks whose result
 differs from both sides) and the files HQ names, and check that this PR's change and the base's change both
-survived and that nothing was dropped, duplicated or rewritten beyond what the conflict needed. Do not
+survived and that nothing was dropped, duplicated or rewritten beyond what the conflict needed. `--cc` can't
+show a drop: a resolution that took the base's side, or a file reset to the base's version, matches one
+parent and is hidden. So also read `git diff HEAD^2 HEAD -- <the named files>` (this PR's change against
+the new base) for the PR's change in each, and check that `git diff --stat HEAD^2 HEAD` lists the same files
+as `git diff --stat HEAD^2...HEAD^1` (what the PR changed before the merge). Do not
 review the rest of the PR again, and do not review what came in from the base: your earlier approval stands
 for the one and the other was reviewed where it landed. A change in the merge commit outside the conflicts
 is a finding. Approve when the resolution is right, and say in your summary that you read the resolution
