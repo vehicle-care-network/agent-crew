@@ -88,7 +88,7 @@ How you steer Scout, from the most general to the most specific:
   "flowWrong", only, adjust, summary }` (`only` one flow title per line, as Scout takes it), and HQ
   re-runs Scout on those flows with that adjustment instead of sending Patch again.
   When the red flow is right as it is and only the verdict is out of date (a `test.fail()` flow that a
-  Scout from before 1.16.2 counted as failed), Patch writes `agent-out/rerun.json` (`only`, `why`) and
+  Scout without that fix counted as failed), Patch writes `agent-out/rerun.json` (`only`, `why`) and
   sends the same report with `adjust` starting "Run again as it is, changing nothing:": Scout runs the
   flows unchanged, and `pieces.sh` puts back any edit to a core spec, so it works for committed flows too.
 - **Keep this flow** in the evidence viewer: HQ commits one of Scout's specs to the PR's branch under
