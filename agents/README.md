@@ -93,7 +93,7 @@ so far, in `agent-in/<name>.md`. Their briefs tell them to read what is there be
 agent that plans before the build is followed by Bolt and reviewed against by Iris without either brief
 naming it, and a second defined agent can read the first one's document by listing its name in `reads`.
 
-## Turning an agent on for a repo
+## Turning an agent on or off for a repo
 
 `enabled` in the definition is the default for every repo. A repo overrides it in its
 `.github/agents/crew.json`:
