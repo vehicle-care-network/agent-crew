@@ -29,6 +29,11 @@ the last version's tag, raises the version by the largest bump among them, and w
 `CHANGELOG.md` into a release commit on top of main. The workflow tags that commit `v<version>` and moves
 `v1` to it. Entries that land together are released together.
 
+A pull request opened before entries, which raises `VERSION` and adds its own `## x.y.z` section to
+`CHANGELOG.md`, still releases when it lands: any bullet main's `CHANGELOG.md` has that the last release's
+doesn't is taken as an entry (a minor one when its section is numbered `x.y.0`), and goes under the new
+version rather than the number it was written with, which may already be taken.
+
 The release commit belongs to its tag: main is not written (its ruleset takes pull requests only). So on
 main `VERSION` is the last version set by hand and `CHANGELOG.md` stops at 1.16.1. To read the current
 changelog, open `CHANGELOG.md` at the `v1` tag.

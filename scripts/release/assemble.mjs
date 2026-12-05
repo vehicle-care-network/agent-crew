@@ -81,23 +81,31 @@ export function readChangelog(text) {
 /** What the assembled changelog says of itself, in place of whatever the last one opened with. */
 export const HEAD = '# Changelog\n\nCallers pin `@v1`, which moves to each release. Each pull request adds its entry as a file under `changes/`;\nthe release workflow assembles them here ([how](docs/reference.md#releasing-the-crew)).';
 
+/** A section's body as its top-level bullets, each with the lines it wraps onto. */
+const bullets = (body) => body.split(/^(?=[-*] )/m).map((b) => b.trim()).filter(Boolean);
+
 /**
- * The changelog for the release: the last release's, plus any section main's own CHANGELOG.md gained by
- * hand since (a pull request from before change entries), plus this release's entries under its version.
+ * What main's CHANGELOG.md gained by hand that no release has shipped: the section of a pull request from
+ * before change entries, which may land after its version number was taken (by this release or a later
+ * one). Each section becomes an entry, so it raises the version from the last release like any other and
+ * its bullets go under that version, never under the number it was written with. A bullet counts as
+ * shipped when the released changelog has it word for word, under any version. A section numbered x.y.0
+ * asked for a minor release; any other, a patch.
  */
-export function assemble({ released, main, version, entries }) {
-  const base = readChangelog(released);
-  const have = new Set(base.sections.map((s) => s.version));
-  const byHand = readChangelog(main).sections.filter((s) => !have.has(s.version));
-  const sections = [...byHand, ...base.sections];
-  const added = entries.map((e) => e.body).join('\n');
-  const own = sections.find((s) => s.version === version);
-  if (own) own.body = [added, own.body].filter(Boolean).join('\n');
-  else sections.push({ version, body: added || '- No change entries: released by a change to `VERSION`.' });
-  sections.sort((a, b) => {
-    const [x, y] = [crewVersion(a.version), crewVersion(b.version)];
-    return x && y ? compare(y, x) : 0;
+export function byHandEntries(released, main) {
+  const shipped = new Set(readChangelog(released).sections.flatMap((s) => bullets(s.body)));
+  return readChangelog(main).sections.flatMap((s) => {
+    const body = bullets(s.body).filter((b) => !shipped.has(b)).join('\n');
+    if (!body) return [];
+    const v = crewVersion(s.version);
+    return [{ bump: v && v[2] === 0 ? 'minor' : 'patch', body }];
   });
+}
+
+/** The changelog for the release: the last release's, with this release's entries in a section above it. */
+export function assemble({ released, version, entries }) {
+  const added = entries.map((e) => e.body).join('\n');
+  const sections = [{ version, body: added || '- No change entries: released by a change to `VERSION`.' }, ...readChangelog(released).sections];
   return `${HEAD}\n\n${sections.map((s) => `## ${s.version}\n\n${s.body}`).join('\n\n')}\n`;
 }
 
@@ -126,7 +134,9 @@ function main() {
     .split('\n')
     .filter((f) => f.endsWith('.md') && f !== 'changes/README.md')
     .sort();
-  const entries = names.map((f) => parseEntry(readFileSync(f, 'utf8'), f));
+  const released = (tag && tryGit('show', `${tag}:CHANGELOG.md`)) ?? readFileSync('CHANGELOG.md', 'utf8');
+  const byHand = byHandEntries(released, readFileSync('CHANGELOG.md', 'utf8'));
+  const entries = [...names.map((f) => parseEntry(readFileSync(f, 'utf8'), f)), ...byHand];
   const floor = crewVersion(tryGit('show', 'HEAD:VERSION') ?? '');
   const next = nextVersion(latest, entries, floor);
   if (!next) {
@@ -134,10 +144,10 @@ function main() {
     return out('');
   }
   const version = show(next);
-  const released = (tag && tryGit('show', `${tag}:CHANGELOG.md`)) ?? readFileSync('CHANGELOG.md', 'utf8');
-  writeFileSync('CHANGELOG.md', assemble({ released, main: readFileSync('CHANGELOG.md', 'utf8'), version, entries }));
+  writeFileSync('CHANGELOG.md', assemble({ released, version, entries }));
   writeFileSync('VERSION', `${version}\n`);
-  console.log(`[Release] ${version} from ${names.length ? names.join(', ') : 'VERSION'}`);
+  const from = [...names, ...(byHand.length ? [`${byHand.length} section(s) written into CHANGELOG.md by hand`] : [])];
+  console.log(`[Release] ${version} from ${from.length ? from.join(', ') : 'VERSION'}`);
   out(version);
 }
 
