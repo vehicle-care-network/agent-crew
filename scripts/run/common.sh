@@ -267,6 +267,24 @@ run_claude() {
 }
 dry_run() { [ "${DRY_RUN:-}" = "1" ]; }
 
+# A step only a person can take (a setting, a secret, an index, a decision), or a cause outside the code:
+# the agent wrote it to agent-out/needs-person.json instead of failing. HQ hands it to a person at once,
+# with the exact command, and spends no retry, reading or repair on it. Nothing is committed or pushed.
+# Ends the run when the file is there and says what to do; otherwise returns and the run goes on.
+# An HQ that doesn't take the report yet refuses it: the exit trap then sends the same step as a blocked
+# note (FAIL_REASON), which is what the agent would have written before.
+needs_person() {
+  [ -e agent-out/needs-person.json ] || return 0
+  local tool="${HQ_MJS%/*}/needs-person.mjs" report
+  report=$(node "$tool" "$AGENT") || { warn "agent-out/needs-person.json has no title or isn't JSON: going on without it"; return 0; }
+  FAIL_REASON="$NAME is blocked: $(node "$tool" --blocked | head -c 400)"
+  say "Stopped: the next step is a person's. $(jq -r .title <<<"$report")"
+  if dry_run; then say "DRY_RUN: would report $report"; fi
+  hq_report "$report"
+  say "Done."
+  exit 0
+}
+
 # ---- Git
 # Commits what the agent changed as the App's bot user and pushes it to `branch` (plain, never forced,
 # unless told to). GH_TOKEN is the App's token, so the repo's workflows run on the push.

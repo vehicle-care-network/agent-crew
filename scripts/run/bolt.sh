@@ -66,6 +66,7 @@ fi
 if [ "$BOLT_MODE" = check ]; then
   # ---- A check commits nothing: the test files go to HQ with Bolt's read. Marked expected, HQ opens the
   # PR with them as they are; marked not expected, HQ sends a build to make them pass.
+  needs_person
   if [ -s agent-out/blocked.md ]; then FAIL_REASON=$(head -c 400 agent-out/blocked.md); die "Bolt is blocked: $FAIL_REASON"; fi
   test -s agent-out/check.json || die "Bolt didn't write agent-out/check.json"
   READ=$(jq -r '.read // empty' agent-out/check.json 2>/dev/null || true)
@@ -95,6 +96,8 @@ if [ "$BOLT_MODE" = check ]; then
 fi
 
 # ---- Push the branch and tell HQ
+# A step only a person can take ends the run here, before anything is committed (common.sh).
+needs_person
 if [ -s agent-out/blocked.md ]; then FAIL_REASON=$(head -c 400 agent-out/blocked.md); die "Bolt is blocked: $FAIL_REASON"; fi
 git add -A
 # A repair whose failure no longer happens (the crew or main fixed it since): nothing to build. HQ has no
