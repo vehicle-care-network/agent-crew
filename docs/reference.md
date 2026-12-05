@@ -171,8 +171,9 @@ from its definition, and HQ reads the same folder to show the agent and place it
 [`agents/README.md`](../agents/README.md) is the format and how to add one.
 
 - **Where they run.** Today, `before-build`: when a mission is about to go to Bolt, HQ first runs each
-  defined agent that is on for the repo, in `order`. An agent may answer "nothing to do" and the mission
-  goes straight on.
+  defined agent that is on for the repo, in `order`. Radar's triage of the mission comes first: an agent
+  it lists under `skip` (and whose definition has `canSkip`) is passed over without a run, on low and
+  normal work. An agent that does run may still answer "nothing to do", and the mission goes straight on.
 - **What they hand back.** A `document`: `agent-out/document.md` for the agents after it, an optional
   `agent-out/page.html` for people, and a summary. With `agent-out/decisions.md`, or a `gate` of
   `always`, the mission waits for the owner before going on.
