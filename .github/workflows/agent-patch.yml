@@ -157,9 +157,11 @@ jobs:
           BRANCH: ${{ steps.pr.outputs.branch }}
           BASE: ${{ steps.pr.outputs.base }}
         run: |
-          # Patch's lesson from this failure joins the crew's lessons, so Bolt doesn't make it again.
+          # Patch's lesson from this failure joins the crew's lessons, so Bolt doesn't make it again. One
+          # file per lesson: two PRs that each appended to LESSONS.md conflicted with each other.
           if [ -s agent-out/lesson.md ]; then
-            printf '\n%s\n' "$(cat agent-out/lesson.md)" >> .github/agents/LESSONS.md
+            mkdir -p .github/agents/lessons
+            cp agent-out/lesson.md ".github/agents/lessons/$(date -u +%Y-%m-%d)-pr${PR_NUMBER}-$(git rev-parse --short HEAD).md"
           fi
           rm -rf agent-out/lesson.md
           git add -A

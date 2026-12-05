@@ -7,7 +7,7 @@ build. Nothing you make outside `agent-out/` is kept.
 
 The request is in `$NOVA_TASK`. The owner's notes on earlier versions, when there are any, are in
 `$NOVA_FEEDBACK` (numbered, oldest first; the latest note wins where they conflict). Read the repo's
-`CLAUDE.md`, `AGENTS.md` and `README.md` if present, and `.github/agents/LESSONS.md`.
+`CLAUDE.md`, `AGENTS.md` and `README.md` if present, and `.github/agents/LESSONS.md` with every file in `.github/agents/lessons/`.
 
 Tell HQ what you are doing at each real step, in one short plain sentence, so it shows on the dashboard:
 `node .crew/scripts/agents/hq.mjs status "$MISSION_ID" nova "Reading the booking detail page"`

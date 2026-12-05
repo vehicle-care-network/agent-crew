@@ -20,7 +20,7 @@ agent-crew (this repo)                          a repo the crew works in
 │   agent-nova.yml, agent-bolt.yml,             │   agent-patch.yml, agent-radar.yml,   │ `uses: …@v1`
 │   agent-iris.yml, agent-patch.yml,            │   agent-rocket.yml, scout-qa.yml     ─┘
 │   agent-radar.yml, agent-rocket.yml,          ├── .github/agents/crew.json           the repo's answers
-│   scout-qa.yml                                │   risk-map.json, LESSONS.md,
+│   scout-qa.yml                                │   risk-map.json, lessons/,   
 ├── briefs/  NOVA BOLT IRIS PATCH RADAR ROCKET  │   {NOVA,BOLT,IRIS,PATCH,RADAR,SCOUT,ROCKET}.notes.md (optional)
 ├── agents/  agents defined as folders (atlas)  │
 ├── scripts/agents/  hq, usage, impact, …       ├── .github/scout/core-flows.md
@@ -284,7 +284,7 @@ HQ and no workflow.
   no `hq.mjs` calls, and, with no pull request yet, `git diff <base>...HEAD` and `agent-out/review.json`
   where the briefs use `gh pr diff` and the PR's reviews. The session does the workflow's part: it
   commits (as the person, never as the HQ App), keeps each mock version, runs the repo's checks, and adds
-  Patch's lesson to `LESSONS.md`. `crew.mjs guard` refuses an agent's change under `.github/`, `.crew/`,
+  Patch's lesson to `.github/agents/lessons/`. `crew.mjs guard` refuses an agent's change under `.github/`, `.crew/`,
   `.claude/` or to an `.env*` file.
 - **The person decides** three times: on the mock (approve, or notes for another version), on the built
   branch (changes go to Patch as a `request`), and before the push that opens the pull request. The
@@ -443,14 +443,20 @@ effort level (`claude --effort`); unset, Claude uses its own default. The usage 
 
 ## Releasing the crew
 
-Every change lands on `main` by PR. To release, bump `VERSION` in a PR (with the change, or on its own
-to release what has landed since the last one). When it reaches `main`, the release workflow
-(`.github/workflows/release.yml`) tags that commit `v<VERSION>` and moves the major tag (`v1`) to it.
+Every change lands on `main` by PR, and a PR that changes how the crew behaves adds one file under
+`changes/` ([the format](../changes/README.md)). No PR edits `VERSION` or `CHANGELOG.md`: when nearly every
+one did, any two that waited together conflicted. When an entry reaches `main`, the release workflow
+(`.github/workflows/release.yml`) works out the version from the entries added since the last release
+(`scripts/release/assemble.mjs`: the largest `bump:` among them, patch by default), writes `VERSION` and
+`CHANGELOG.md` into a release commit on top of `main`, tags that commit `v<version>` and moves the major
+tag (`v1`) to it. `main` itself is not written (its ruleset takes pull requests only), so the release
+commit belongs to its tag: read the current changelog at `v1`.
 
 Callers pin `@v1` and HQ's sandboxes run the crew at `v1` (the crew ref in Setup, Runners), so a release
 reaches every repo at its next run. The version tags (`v1.9.1`) never move: to go back, set HQ's crew ref
-to the earlier one. A merge that leaves `VERSION` alone releases nothing. For a breaking change (a new
-required field in `crew.json`, a renamed input), bump the major version, move callers over repo by repo,
+to the earlier one. A merge that adds no change entry releases nothing. For a breaking change (a new
+required field in `crew.json`, a renamed input), raise `VERSION` on `main` to the next major version by
+hand in a PR (a `VERSION` above the last release is released as written), move callers over repo by repo,
 and keep `v1` until the last one has moved. The setup step prints `VERSION`.
 
 By hand, if it is ever needed: `git tag -f v1 && git push -f origin v1`.
@@ -501,5 +507,5 @@ GitHub allows no variable there), so a fork that changes scripts or briefs must 
 git grep -l 'vehicle-care-network/agent-crew' | xargs perl -pi -e 's#vehicle-care-network/agent-crew#YOUR-ORG/agent-crew#g'
 ```
 
-Then release it (bump `VERSION` on `main`, or `git tag v1 && git push origin v1`) and use your fork's
+Then release it (land a change entry on `main`, or `git tag v1 && git push origin v1`) and use your fork's
 `templates/` in your repos.
