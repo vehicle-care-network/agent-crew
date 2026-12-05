@@ -80,6 +80,11 @@ eight things in fifteen. In particular:
   `FLOWS TO RE-RUN`, `ADJUSTMENTS` or `SCOUT_FOCUS`), check your own `e2e/scout/_seed/pr-$PR_NUMBER-*` seeds
   first: if one adds to the records that page counts or lists (step 3), it is the cause, not the app.
   Rewrite that seed (and its spec) onto records of its own.
+- **If `SEEDS THAT FAILED` names a file, start there.** It lists each of your own seeds
+  (`e2e/scout/_seed/*.mjs`) that crashed before you started, with its last lines of output. Its data isn't
+  there, and the recorded run seeds again and fails its flows the same way. Fix each named seed (and its
+  spec, if they no longer agree) so it runs with `node --env-file=.env.local <seed>`, and run it before
+  its flow. A value that existed only in an earlier session (an id, an env var) gets one of its own.
 
 ## Steps (mode `pr`)
 
