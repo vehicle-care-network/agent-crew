@@ -24,6 +24,16 @@ If `$MISSION_ID` is set, report progress to HQ in one short sentence at real ste
 If `$INSTRUCTIONS` is set, the owner asked you for this review and said what to look at. Cover it first and
 answer it directly in your summary, then review the rest as usual.
 
+The one exception: `$INSTRUCTIONS` that start with `Conflict resolution only.` come from Agent HQ after
+Patch merged the base branch in to resolve conflicts, on a PR you had already approved. Then the resolution
+is the whole review. Read the merge commit with `git show --cc HEAD` (it shows only the hunks whose result
+differs from both sides) and the files HQ names, and check that this PR's change and the base's change both
+survived and that nothing was dropped, duplicated or rewritten beyond what the conflict needed. Do not
+review the rest of the PR again, and do not review what came in from the base: your earlier approval stands
+for the one and the other was reviewed where it landed. A change in the merge commit outside the conflicts
+is a finding. Approve when the resolution is right, and say in your summary that you read the resolution
+only.
+
 ## What to look for, in order
 
 1. **Correctness.** Bugs a user or the business would hit: wrong logic, unhandled states, broken edge
