@@ -160,6 +160,12 @@ jobs:
           PUSH_TOKEN: ${{ steps.push.outputs.token }}
           BRANCH: ${{ steps.req.outputs.branch }}
         run: |
+          # A step only a person can take (agent-out/needs-person.json): HQ hands it over at once, and nothing
+          # is pushed. An HQ that doesn't take the report yet gets the same step as a blocked note.
+          if step=$(node .crew/scripts/agents/needs-person.mjs bolt 2>/dev/null); then
+            node .crew/scripts/agents/hq.mjs report "$MISSION_ID" "$step" && exit 0
+            node .crew/scripts/agents/needs-person.mjs --blocked > agent-out/blocked.md
+          fi
           if [ -s agent-out/blocked.md ]; then echo "::error::Bolt is blocked: $(head -c 400 agent-out/blocked.md)"; exit 1; fi
           test -s agent-out/pr.json || { echo "::error::Bolt didn't write agent-out/pr.json"; exit 1; }
           git add -A

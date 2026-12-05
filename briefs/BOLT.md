@@ -110,6 +110,20 @@ PR summary under **Strings not in the copy deck**. Leave what it lists under Els
   because".
 - If the task is impossible or unclear, write the reason to `agent-out/blocked.md` and stop. A clear
   "blocked because" beats a guess.
+- **A step only a person can take.** When the task can't be finished until a person does something you
+  may not do (change a setting in a console, add a secret or key, create a database index, change a DNS
+  record, grant access, make a decision that is theirs), don't write `blocked.md`: change nothing and
+  write `agent-out/needs-person.json` instead, then stop:
+  `{ "kind": "setting|secret|index|dns|access|decision|check|other", "title": "what to do, in one line",
+  "detail": "why you can't, and what you found", "command": "the exact command to run or value to set, if
+  there is one", "where": "the console, page or repo" }`. Give the exact command whenever there is one; you
+  never run it. The mission goes straight to the person with it, and no run is spent retrying.
+- **A cause outside the code.** When the task is to fix an error and you find its cause is outside this
+  repo's code (a provider's outage, one failed call that recovered, bad data that has since been
+  corrected), don't guess a fix. Write `agent-out/needs-person.json` with `"kind": "outside"`: `title` is
+  the finding in one line, `detail` the evidence (counts, times, what you ran). Add `"action": false` when
+  there is nothing for anyone to do: the mission then closes itself with your finding. Leave `action` out
+  when a person should do something about it, and say what in `title`.
 - **A repair that is no longer needed.** When the task is to fix what stopped a run (Shep's "Repair what
   stopped a mission"), first check that the failure still happens: run the command that failed, against
   the repo and the crew (`.crew/`) as they are now. If it no longer fails (the crew or main fixed it
