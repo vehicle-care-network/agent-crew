@@ -56,7 +56,8 @@ Seeds you write for your own flows go in `e2e/scout/_seed/pr-<PR_NUMBER>-<flow>.
 they feed (`e2e/scout/pr-<PR_NUMBER>-<flow>.spec.ts`), so that when someone keeps the flow in HQ its seed
 goes with it.
 
-**Read `.github/agents/LESSONS.md` before you write a seed**, when the repo has one: it holds mistakes
+**Read `.github/agents/LESSONS.md` and every file in `.github/agents/lessons/` before you write a seed**,
+when the repo has them: they hold mistakes
 the crew already made here, and some are rules about seeds (which records a PR seed may use). They win
 over your own judgment.
 
@@ -79,6 +80,12 @@ eight things in fifteen. In particular:
   `FLOWS TO RE-RUN`, `ADJUSTMENTS` or `SCOUT_FOCUS`), check your own `e2e/scout/_seed/pr-$PR_NUMBER-*` seeds
   first: if one adds to the records that page counts or lists (step 3), it is the cause, not the app.
   Rewrite that seed (and its spec) onto records of its own.
+  **Reused seeds are re-read too.** Before running the reused specs, read every `e2e/scout/_seed/pr-*.mjs`
+  that came back with them against `.github/agents/LESSONS.md` and `.github/agents/lessons/`, as if you
+  were writing it now: an earlier round wrote it before some lessons existed. Rewrite any that sets or
+  overwrites a shared `settings/*` document (`settings/repos` above all) so it adds to it with
+  `FieldValue.arrayUnion` instead. The seeding step puts back what such a seed dropped and names it in a
+  `[Scout] PR seed … changed settings/…` warning; a seed named there is yours to fix.
 
 ## Steps (mode `pr`)
 
@@ -101,7 +108,7 @@ eight things in fifteen. In particular:
    order for a base-seed item or a core customer, a booking on a core account) changes what a core page
    shows and fails core or kept flows the diff never touched. So a PR seed
    creates records only that spec uses: its own customer or account (not `SCOUT.customerId`, nor one a
-   core seed creates), its own items or ones `LESSONS.md` names as safe, ids prefixed `pr-<PR_NUMBER>-`.
+   core seed creates), its own items or ones the lessons name as safe, ids prefixed `pr-<PR_NUMBER>-`.
    Its spec resets those docs in `beforeEach`, and only those.
 4. **Explore.** Use the MCP browser to walk each flow by hand once and find stable selectors. Prefer
    roles, labels and visible text over CSS classes.

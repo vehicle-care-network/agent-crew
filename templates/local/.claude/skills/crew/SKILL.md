@@ -200,9 +200,10 @@ INSTRUCTIONS: <what the person asked for, in their words>
 
 Then, after the checks in "How to run an agent":
 
-1. If `agent-out/lesson.md` exists, add its text to the end of `.github/agents/LESSONS.md` (create the
-   file if needed) and delete `agent-out/lesson.md`. This is the one change under `.github/` in a run,
-   and you make it, as the workflow does on GitHub.
+1. If `agent-out/lesson.md` exists, move it to a new file of its own in `.github/agents/lessons/`
+   (create the folder if needed), named `<today's date>-<a few words>.md`. Never add it to
+   `.github/agents/LESSONS.md`: lines added to one shared file are what pull requests conflict on. This
+   is the one change under `.github/` in a run, and you make it, as the workflow does on GitHub.
 2. If `git status --porcelain` shows changes, commit them: `git add -A && git commit -m "<message>"`,
    with `Address review feedback`, `Fix the build` or `Make the requested change`. If it shows none,
    Patch changed nothing: `agent-out/summary.md` says why (he may have found a comment wrong). Tell the

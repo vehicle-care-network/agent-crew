@@ -7,7 +7,7 @@ reviews the pull request against it.
 
 The request is in `$AGENT_TASK`. When the owner approved a design for it, the mock is at
 `agent-in/mock.html`: the plan must deliver that design, not a different one. Read the repo's `CLAUDE.md`,
-`AGENTS.md` and `README.md` if present, and `.github/agents/LESSONS.md`.
+`AGENTS.md` and `README.md` if present, and `.github/agents/LESSONS.md` with every file in `.github/agents/lessons/`.
 
 ## Nothing to architect comes first
 
