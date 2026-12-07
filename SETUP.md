@@ -183,6 +183,14 @@ steps above change like this:
 - **Step 7 (the probe)** is a GitHub workflow either way, and uses no Claude.
 - **Step 8:** skip it. No caller workflows and no `AGENT_HQ_URL`: HQ gives each run its own address.
 
+Or skip steps 2 and 5's commit: HQ's **Add a project** guide writes `crew.json` and the starter files
+and keeps them itself (**Save in HQ**), so the repo gets no pull request. HQ hands them to every run, which
+lays them into its checkout where the repo has none and keeps them out of git. A repo that already holds
+its settings can hand them over the same way (**Move into HQ**: `crew.json`, `risk-map.json` and the notes
+beside them; a pull request then removes them from the repo). The lessons and Scout's seed, harness and
+specs stay in the repo: agents change them in their pull requests, with the code. `crew.json` stays too
+in a repo with the probe workflow, which reads it on GitHub Actions.
+
 To move a repo from GitHub Actions to sandboxes later, set it in HQ's Runners and delete the caller
 workflows (`agent-*.yml`, `scout-qa.yml`), or each agent runs in both places.
 

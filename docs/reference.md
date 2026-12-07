@@ -241,6 +241,12 @@ the Claude credential, HQ's address and `RUN_URL` (the mission in HQ). Instead o
 HQ points `ACTIONS_ID_TOKEN_REQUEST_URL` at its own `/api/runner/id-token` with a job token, so `hq.mjs`
 and `usage.mjs` run unchanged. `DRY_RUN=1` stops before Claude and before anything is pushed or posted.
 
+A repo's settings can live in HQ instead of the repo (`crew.json`, `risk-map.json` and the notes beside
+them): the sandbox lays them into the checkout where it has none and lists them in `.git/info/exclude`, so
+no agent commits them. It leaves the command that does it in `HQ_KEPT_LAY`, and `crew_render` runs that
+again before it reads the config, because a checkout of a branch that still tracks those files followed by
+a merge of the default branch takes them out of the tree. A file the checkout has is never replaced.
+
 What differs from Actions, agent by agent:
 
 - **Scout** needs Java (the emulators) and Playwright's Chromium: HQ keeps a prepared image (a snapshot
