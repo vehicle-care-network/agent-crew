@@ -16,6 +16,9 @@
 #   AGENT_HQ_BOT                   optional: the HQ App's slug (default vcn-agent-hq), as the repo variable;
 #                                  Iris trusts that App's `<!-- pr-amendment -->` comments (briefs/IRIS.md)
 #   AGENT_HQ_BOT_EMAIL             optional: the App's commit identity, as the repo variable
+#   HQ_KEPT_LAY                    optional: a command that lays the setup files HQ keeps for the repo
+#                                  (crew.json, the risk map, the notes) into the checkout where it has
+#                                  none, out of git's sight; `crew_render` runs it before it reads them
 #   DRY_RUN=1                      stop before Claude and before anything is pushed or posted
 #
 # Differences from the workflows: HQ asked for the run, so an event-driven skip only applies when PARAMS
