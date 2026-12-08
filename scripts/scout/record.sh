@@ -10,6 +10,11 @@
 # reported as broken (not as failed flows): the reason goes to $SCOUT_OUT/broke.txt, the results are set
 # aside as results.unreachable.json, and this exits 1.
 #
+# A run that leaves no results at all (Playwright killed, or a spec that fails to load) is broken too: what
+# Playwright printed (playwright.log) and the app's last lines are shown, it is run once more (not after a
+# load error, which would only repeat), and if it still has nothing the reason (the signal, or Playwright's
+# own load error) goes to broke.txt.
+#
 # Before the flows, the seeds run again (seed.sh), so the run starts from the data the specs were written
 # against and not from what Scout's agent left behind.
 #
@@ -50,14 +55,43 @@ broke() {
   exit 1
 }
 
+# Failed flows are results, so Playwright's exit status alone doesn't stop the run; it is kept for
+# broken-run.mjs, which says why a run left no results.
 run_flows() {
   rm -f "$OUT/results.json"
+  mkdir -p "$OUT"
+  local args=(test -c "$CONFIG")
   if [ -n "${SCOUT_ONLY_GREP:-}" ]; then
     echo "Re-running only: $SCOUT_ONLY_GREP"
-    npx playwright test -c "$CONFIG" --grep "$SCOUT_ONLY_GREP" || true
-  else
-    npx playwright test -c "$CONFIG" || true
+    args+=(--grep "$SCOUT_ONLY_GREP")
   fi
+  npx playwright "${args[@]}" 2>&1 | tee "$OUT/playwright.log"
+  local code=${PIPESTATUS[0]}
+  echo "[Scout] Playwright exited with $code"
+  local why
+  why=$(SCOUT_OUT="$OUT" node "$HERE/broken-run.mjs" "$code")
+  [ -z "$why" ] && return 0
+  echo "[Scout] The run left no results: $why"
+  echo "[Scout] Last lines of $OUT/playwright.log:"
+  tail -40 "$OUT/playwright.log" 2>/dev/null || true
+  echo "[Scout] Last lines of $OUT/next-dev.log:"
+  tail -40 "$OUT/next-dev.log" 2>/dev/null || true
+  BROKEN_WHY="$why"
+  return 1
+}
+
+# run_flows, once more when the first run left no results; a second empty run is a broken run. A spec
+# that fails to load (results.mjs `brokenRun`: "Playwright couldn't load the flows") fails the same way
+# again, so that is broken at once.
+run_recorded() {
+  run_flows && return 0
+  case "$BROKEN_WHY" in
+    "Playwright couldn't load the flows"*) broke "Scout's recorded run left no results: $BROKEN_WHY. See playwright.log in the run's log." ;;
+  esac
+  echo "[Scout] Running the flows once more"
+  ensure_app "after a run with no results" || broke "Scout's recorded run left no results ($BROKEN_WHY), and the app under test then wasn't answering at $BASE and couldn't be started again; see playwright.log and next-dev.log in the run's log."
+  run_flows && return 0
+  broke "Scout's recorded run left no results, twice: $BROKEN_WHY. See playwright.log in the run's log."
 }
 
 # The titles of the flows that failed only because the app wasn't answering, one per line.
@@ -68,13 +102,13 @@ ensure_app "before the recorded run" || broke "The app under test wasn't answeri
 # run starts from the seeded data again. Once: the re-run below is of flows that never reached their page.
 echo "[Scout] Seeding again for the recorded run"
 bash "$HERE/seed.sh" || echo "::warning::[Scout] A seed failed before the recorded run; flows that read its data may fail for that"
-run_flows
+run_recorded
 down=$(unreachable)
 if [ -n "$down" ]; then
   echo "[Scout] $(wc -l <<<"$down" | tr -d ' ') flow(s) failed only because the app wasn't answering; running the flows again:"
   sed 's/^/  - /' <<<"$down"
   ensure_app "during the recorded run" || broke "The app under test stopped answering at $BASE during the flows, and couldn't be started again. Nothing was tested; see next-dev.log in the run's log."
-  run_flows
+  run_recorded
   down=$(unreachable)
   if [ -n "$down" ]; then
     ensure_app "during the second recorded run" || true

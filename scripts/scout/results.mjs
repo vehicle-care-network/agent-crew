@@ -77,6 +77,34 @@ export function unreachable(rows, baseUrl = '') {
   });
 }
 
+const SIGNALS = { 1: 'SIGHUP', 2: 'SIGINT', 6: 'SIGABRT', 9: 'SIGKILL', 11: 'SIGSEGV', 15: 'SIGTERM' };
+const plain = (text) => String(text || '').replace(/\u001b\[[0-9;]*m/g, '');
+
+/**
+ * Why a Playwright run left nothing to report, or '' when it ran flows (failed flows included: those are
+ * results, not a broken run). `report` is the parsed results.json (null when Playwright wrote none),
+ * `exitCode` its exit status and `log` what it printed. record.sh reads it after each run, so a run that
+ * was killed or couldn't load a spec says so instead of reaching HQ as "No Playwright results".
+ */
+export function brokenRun({ report, exitCode, log = '' }) {
+  const count = (suite) => (suite.specs || []).reduce((n, spec) => n + (spec.tests || []).length, 0) + (suite.suites || []).reduce((n, s) => n + count(s), 0);
+  if (report && (report.suites || []).reduce((n, s) => n + count(s), 0) > 0) return '';
+  const code = Number(exitCode);
+  if (code > 128) {
+    const name = SIGNALS[code - 128] || `signal ${code - 128}`;
+    return `Playwright was killed (${name}, exit ${code}) before it wrote any results${code === 137 ? '; that is most often the runner running out of memory' : ''}`;
+  }
+  const loadError = report?.errors?.[0];
+  if (loadError) {
+    const where = loadError.location?.file ? ` (${loadError.location.file}${loadError.location.line ? `:${loadError.location.line}` : ''})` : '';
+    return `Playwright couldn't load the flows${where}: ${plain(loadError.message).split('\n')[0].trim()}`;
+  }
+  const lines = plain(log).split('\n').map((l) => l.trim()).filter(Boolean);
+  const said = [...lines].reverse().find((l) => /error|cannot|not found|no tests found/i.test(l)) || lines[lines.length - 1];
+  const what = report ? 'ran no flows' : 'wrote no results';
+  return `Playwright exited with ${Number.isFinite(code) ? `code ${code}` : 'an unknown status'} and ${what}${said ? `; its last word: ${said}` : ', and printed nothing'}`;
+}
+
 function collectTests(suite, path = []) {
   const here = suite.title && !suite.title.endsWith('.ts') ? [...path, suite.title] : path;
   const rows = (suite.specs || []).flatMap((spec) =>
