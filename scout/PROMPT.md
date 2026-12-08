@@ -86,6 +86,11 @@ eight things in fifteen. In particular:
   overwrites a shared `settings/*` document (`settings/repos` above all) so it adds to it with
   `FieldValue.arrayUnion` instead. The seeding step puts back what such a seed dropped and names it in a
   `[Scout] PR seed … changed settings/…` warning; a seed named there is yours to fix.
+- **If `SEEDS THAT FAILED` names a file, start there.** It lists each of your own seeds
+  (`e2e/scout/_seed/*.mjs`) that crashed before you started, with its last lines of output. Its data isn't
+  there, and the recorded run seeds again and fails its flows the same way. Fix each named seed (and its
+  spec, if they no longer agree) so it runs with `node --env-file=.env.local <seed>`, and run it before
+  its flow. A value that existed only in an earlier session (an id, an env var) gets one of its own.
 
 ## Steps (mode `pr`)
 

@@ -8,6 +8,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const script = join(dirname(fileURLToPath(import.meta.url)), 'seed.sh');
+const ok = "console.log('seeded');";
+const broken = "throw new Error('documentPath must be a non-empty string');";
 
 // A seed that "creates" (set()s) its document by writing a file, and one that "updates" a document another
 // seed creates: it fails when that file isn't there yet, and otherwise writes its change into it.
@@ -122,6 +124,53 @@ test('no seeds at all is fine', () => {
   const root = repo({});
   try {
     assert.equal(run(root).status, 0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a reused PR seed that fails before the agent is written down for it, and the run goes on', () => {
+  const root = repo({ 'e2e/scout/core/_seed/base.mjs': ok, 'e2e/scout/_seed/pr-7-note.mjs': broken });
+  try {
+    const r = run(root, { PR_NUMBER: '7', SCOUT_REUSED: 'true', SCOUT_SEED_FAILURES: join(root, 'failures.txt') });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const failures = readFileSync(join(root, 'failures.txt'), 'utf8');
+    assert.match(failures, /== e2e\/scout\/_seed\/pr-7-note\.mjs/);
+    assert.match(failures, /documentPath must be a non-empty string/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a core seed that fails still ends the run, even with a failures file', () => {
+  const root = repo({ 'e2e/scout/core/_seed/base.mjs': broken, 'e2e/scout/_seed/pr-7-note.mjs': ok });
+  try {
+    const r = run(root, { PR_NUMBER: '7', SCOUT_SEED_FAILURES: join(root, 'failures.txt') });
+    assert.equal(r.status, 1);
+    assert.equal(readFileSync(join(root, 'failures.txt'), 'utf8'), '');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('without a failures file (the recorded run), a failing PR seed exits 1 as before', () => {
+  const root = repo({ 'e2e/scout/_seed/pr-7-note.mjs': broken });
+  try {
+    const r = run(root, { PR_NUMBER: '7' });
+    assert.equal(r.status, 1);
+    assert.equal(existsSync(join(root, 'failures.txt')), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('seeds that all run leave the failures file empty', () => {
+  const root = repo({ 'e2e/scout/core/_seed/base.mjs': ok, 'e2e/scout/_seed/pr-7-note.mjs': ok });
+  try {
+    const r = run(root, { PR_NUMBER: '7', SCOUT_SEED_FAILURES: join(root, 'failures.txt') });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /seeded/);
+    assert.equal(readFileSync(join(root, 'failures.txt'), 'utf8'), '');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
