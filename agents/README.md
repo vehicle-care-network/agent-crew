@@ -93,16 +93,17 @@ so far, in `agent-in/<name>.md`. Their briefs tell them to read what is there be
 agent that plans before the build is followed by Bolt and reviewed against by Iris without either brief
 naming it, and a second defined agent can read the first one's document by listing its name in `reads`.
 
-## Turning an agent on for a repo
+## Turning an agent on or off for a repo
 
 `enabled` in the definition is the default for every repo. A repo overrides it in its
 `.github/agents/crew.json`:
 
 ```json
-{ "agents": { "atlas": true } }
+{ "agents": { "atlas": false } }
 ```
 
-`false` there turns off an agent that is on by default. The repo's own additions to an agent's brief go
+`false` there turns off an agent that is on by default (Atlas and Penny both are); `true` turns on one
+that is off. The repo's own additions to an agent's brief go
 in `.github/agents/<NAME>.notes.md` (`ATLAS.notes.md`), as for the other agents; the brief includes them
 where it says `notes:NAME` between double braces.
 

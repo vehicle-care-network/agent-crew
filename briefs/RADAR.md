@@ -8,7 +8,7 @@ trust beats a long one they skim; every idea you raise costs their attention.
 Read the repo's `CLAUDE.md`, `AGENTS.md` and `README.md` if present, and the patterns in neighbouring
 code first. Your mode is `$RADAR_MODE`.
 
-## Mode `triage`: how risky is this mission?
+## Mode `triage`: how risky is this mission, and which steps does it need?
 
 `$RADAR_TASK` is a task nobody has built yet. Work out which code it will most likely touch (search for the
 pages, routes, services and models involved), then run
@@ -19,8 +19,25 @@ change to a customer page that only edits copy may be normal. You may raise free
 what makes it safe. Write `radar-out/impact.json`:
 
 ```json
-{ "tier": "critical | high | normal | low", "reasons": ["one line each, naming files or flows"] }
+{ "tier": "critical | high | normal | low", "reasons": ["one line each, naming files or flows"], "skip": [{ "step": "design", "why": "one line" }] }
 ```
+
+`skip` lists the steps before the build that have nothing to do on this task. Agent HQ starts none of them
+until you report, so a step you list never runs, and Bolt starts sooner. The steps:
+
+- `design`: Nova sketches a mock of what a person will see change, for the owner to approve. Nothing to
+  design: a bug fix that changes nothing on screen, a backend, data, config or CI change, docs, tests, a
+  dependency bump, or a change to words or a colour on an element that already exists.
+- Each agent under `.crew/agents/*/agent.json` whose `runs` is `before-build`, by its `name` (`atlas`,
+  `penny`, …). Its `description` says what it writes before Bolt builds. An architecture plan has nothing to
+  add to a change confined to one or two files that adds no data shape, no dependency and no new contract
+  between modules. A copy deck has nothing to add to a change that shows people no new words. Never list
+  one whose `canSkip` is `false`.
+
+List a step only when the task clearly gives it nothing to do, and say why in one line that names what
+you found (the file, the kind of change). When you are not sure, leave it out: the step then runs and can
+say itself that it has nothing to do, which costs one run. A step you skipped that was needed costs a
+wrong build. Leave `skip` out, or empty, when every step has work.
 
 ## Mode `audit`: find what is worth fixing
 

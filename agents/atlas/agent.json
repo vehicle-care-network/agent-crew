@@ -13,7 +13,7 @@
   "produces": { "kind": "document", "name": "plan", "title": "Architecture plan" },
   "gate": "when-flagged",
   "canSkip": true,
-  "enabled": false,
+  "enabled": true,
   "model": "claude-opus-5-5",
   "limits": { "turns": 80, "minutes": 45 }
 }

@@ -183,5 +183,10 @@ case "$PATCH_REASON" in
 esac
 git "${GIT_AS[@]}" commit -q -m "$msg" -m "Agent HQ mission $MISSION_ID"
 push_branch "$BRANCH"
-hq_report "$(jq -n --arg s "$(head -c 1500 agent-out/summary.md 2>/dev/null || true)" '{agent:"patch",type:"fixed",summary:$s}')"
+# After a conflicts pass HQ is told which files conflicted: the resolution is the only new work on the PR,
+# so Iris reads those and Scout re-runs the flows in them, not the whole PR again. An HQ that doesn't know
+# the field ignores it.
+conflicted='[]'
+if [ "$PATCH_REASON" = conflicts ] && [ -s agent-out/conflicts.txt ]; then conflicted=$(head -n 30 agent-out/conflicts.txt | jq -R . | jq -sc 'map(select(length > 0))'); fi
+hq_report "$(jq -n --arg s "$(head -c 1500 agent-out/summary.md 2>/dev/null || true)" --argjson c "$conflicted" '{agent:"patch",type:"fixed",summary:$s} + (if ($c | length) > 0 then {conflicted:$c} else {} end)')"
 say "Done."

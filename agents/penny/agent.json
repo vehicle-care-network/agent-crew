@@ -13,7 +13,7 @@
   "produces": { "kind": "document", "name": "copy", "title": "Copy deck" },
   "gate": "when-flagged",
   "canSkip": true,
-  "enabled": false,
+  "enabled": true,
   "model": "claude-opus-5-5",
   "limits": { "turns": 60, "minutes": 30 },
   "order": 200

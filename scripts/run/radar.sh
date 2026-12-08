@@ -133,7 +133,9 @@ if [ "$MODE" = triage ]; then
 The task is in the environment variable RADAR_TASK.'
   if dry_run; then jq -n '{tier:"low",reasons:["dry run"]}' > radar-out/impact.json; else run_claude triage "$PROMPT" "$MODEL" 40 Bash,Read,Glob,Grep,Write; fi
   test -s radar-out/impact.json || die "Radar didn't write radar-out/impact.json"
-  hq_report "$(jq -c '{agent:"radar",type:"impact",tier,reasons}' radar-out/impact.json)"
+  # `skip`: the steps before the build Radar found nothing to do on (Nova's mock, a defined agent). HQ
+  # starts none of them until this report; one that doesn't know the field ignores it.
+  hq_report "$(jq -c '{agent:"radar",type:"impact",tier,reasons} + (if (.skip | type) == "array" then {skip: [.skip[] | select(type == "object" and (.step | type) == "string") | {step, why: ((.why // "") | tostring | .[0:200])}][0:8]} else {} end)' radar-out/impact.json)"
   say "Done."
   exit 0
 fi
