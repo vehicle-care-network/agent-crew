@@ -16,6 +16,9 @@
 #   AGENT_HQ_BOT                   optional: the HQ App's slug (default vcn-agent-hq), as the repo variable;
 #                                  Iris trusts that App's `<!-- pr-amendment -->` comments (briefs/IRIS.md)
 #   AGENT_HQ_BOT_EMAIL             optional: the App's commit identity, as the repo variable
+#   HQ_KEPT_LAY                    optional: a command that lays the setup files HQ keeps for the repo
+#                                  (crew.json, the risk map, the notes) into the checkout where it has
+#                                  none, out of git's sight; `crew_render` runs it before it reads them
 #   DRY_RUN=1                      stop before Claude and before anything is pushed or posted
 #
 # Differences from the workflows: HQ asked for the run, so an event-driven skip only applies when PARAMS
@@ -89,6 +92,13 @@ trap finish EXIT
 # Scout lays main's pieces over a PR, instead of failing.
 crew_render() {
   [ -f .crew/scripts/setup/render.mjs ] || die ".crew/ is missing; the runner lays the crew in before starting this"
+  # A repo whose setup files Agent HQ keeps (crew.json, the risk map, the notes) has none of them in git:
+  # the sandbox laid them into the checkout, out of git's sight, before this script started. A branch
+  # opened before they left the repo still tracks them, so checking it out and merging the default branch
+  # into it (Patch, on a branch that is behind) takes them out of the tree again. HQ leaves the command
+  # that lays them in; run it here, where every agent's checkouts and merges are done and nothing has read
+  # the config yet. It writes only what the checkout lacks.
+  if [ -n "${HQ_KEPT_LAY:-}" ] && [ -x "$HQ_KEPT_LAY" ]; then "$HQ_KEPT_LAY" || warn "Couldn't lay in the setup files Agent HQ keeps for this repo"; fi
   if [ ! -f .github/agents/crew.json ]; then
     local base
     base=$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch)

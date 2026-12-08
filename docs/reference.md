@@ -171,8 +171,9 @@ from its definition, and HQ reads the same folder to show the agent and place it
 [`agents/README.md`](../agents/README.md) is the format and how to add one.
 
 - **Where they run.** Today, `before-build`: when a mission is about to go to Bolt, HQ first runs each
-  defined agent that is on for the repo, in `order`. An agent may answer "nothing to do" and the mission
-  goes straight on.
+  defined agent that is on for the repo, in `order`. Radar's triage of the mission comes first: an agent
+  it lists under `skip` (and whose definition has `canSkip`) is passed over without a run, on low and
+  normal work. An agent that does run may still answer "nothing to do", and the mission goes straight on.
 - **What they hand back.** A `document`: `agent-out/document.md` for the agents after it, an optional
   `agent-out/page.html` for people, and a summary. With `agent-out/decisions.md`, or a `gate` of
   `always`, the mission waits for the owner before going on.
@@ -239,6 +240,12 @@ push for Bolt, Patch and Rocket, who push with it as the HQ App, so the repo's w
 the Claude credential, HQ's address and `RUN_URL` (the mission in HQ). Instead of GitHub's OIDC endpoint,
 HQ points `ACTIONS_ID_TOKEN_REQUEST_URL` at its own `/api/runner/id-token` with a job token, so `hq.mjs`
 and `usage.mjs` run unchanged. `DRY_RUN=1` stops before Claude and before anything is pushed or posted.
+
+A repo's settings can live in HQ instead of the repo (`crew.json`, `risk-map.json` and the notes beside
+them): the sandbox lays them into the checkout where it has none and lists them in `.git/info/exclude`, so
+no agent commits them. It leaves the command that does it in `HQ_KEPT_LAY`, and `crew_render` runs that
+again before it reads the config, because a checkout of a branch that still tracks those files followed by
+a merge of the default branch takes them out of the tree. A file the checkout has is never replaced.
 
 What differs from Actions, agent by agent:
 
