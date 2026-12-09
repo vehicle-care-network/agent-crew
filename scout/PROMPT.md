@@ -107,6 +107,8 @@ eight things in fifteen. In particular:
    use so the documents have the shape the code expects. Seed the negative case as well as the positive one
    when the feature filters, matches or hides something. Timestamps that a page filters to "today" must be
    relative to now.
+   A spec may import `scripts/scout/fixtures.mjs` too, only to read what its flow wrote; the recorded run
+   gives it the same environment as the app (`.env.local`), as the seeds have.
    **Keep a PR seed off the data the core specs count.** Every seed shares one database with the core
    specs, which assert exact lists and totals over the base seed and `e2e/scout/core/_seed/`, and with the
    kept flows, which can too over `e2e/scout/features/_seed/`. A PR seed that adds to those records (an
