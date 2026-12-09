@@ -43,6 +43,16 @@ export const KINDS = {
 export const BUILT_IN_READS = ['task', 'mock'];
 export const GATES = ['never', 'when-flagged', 'always'];
 
+/**
+ * What a defined agent works with, which decides the sandbox Agent HQ gives it. `code`: the repo checked
+ * out and a shell, and no web tools. `web`: search and pages on the open internet, in a sandbox with no
+ * code, no GitHub token and no credential inside it. Never both: an agent that reads the web can be steered
+ * by what it reads, so it is kept away from anything worth taking (agents/WEB.md).
+ */
+export const ACCESS = ['code', 'web'];
+/** The only thing an agent on the web is given: the request. A design or another agent's document could leave with it. */
+export const WEB_READS = ['task'];
+
 const NAME_RE = /^[a-z][a-z0-9]{1,19}$/;
 const DOC_RE = /^[a-z][a-z0-9-]{1,29}$/;
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
@@ -100,13 +110,21 @@ export function checkAgent(raw, folder) {
   const docTitle = str(p.title) || (docName ? docName[0].toUpperCase() + docName.slice(1).replace(/-/g, ' ') : '');
   if (docTitle.length > 40) bad('"produces.title" must be 40 characters or fewer');
 
+  const access = d.access === undefined ? 'code' : d.access;
+  const web = access === 'web';
+  if (!ACCESS.includes(access)) bad(`"access" must be one of: ${ACCESS.join(', ')}`);
+
   const reads = d.reads === undefined ? ['task'] : d.reads;
   if (!Array.isArray(reads) || reads.some((r) => typeof r !== 'string' || !(BUILT_IN_READS.includes(r) || DOC_RE.test(r)))) {
     bad(`"reads" must be a list of ${BUILT_IN_READS.join(', ')} or another agent's document name`);
   } else if (reads.includes(docName)) bad('"reads" can\'t name the agent\'s own document');
+  // What an agent on the web is given could leave with it: it gets the request and nothing else of the mission's.
+  else if (web && reads.some((r) => !WEB_READS.includes(r))) bad('"reads" can only be ["task"] for an agent on the web: a design or another agent\'s document could leave with it');
 
-  const gate = d.gate === undefined ? 'when-flagged' : d.gate;
+  // On the web the default is to wait, and nothing else is allowed: the owner reads what came from the internet before any agent acts on it.
+  const gate = d.gate === undefined ? (web ? 'always' : 'when-flagged') : d.gate;
   if (!GATES.includes(gate)) bad(`"gate" must be one of: ${GATES.join(', ')}`);
+  else if (web && gate !== 'always') bad('"gate" must be "always" for an agent on the web: you read what it brought back before any agent acts on it');
 
   const canSkip = d.canSkip === undefined ? true : d.canSkip;
   if (typeof canSkip !== 'boolean') bad('"canSkip" must be true or false');
@@ -132,6 +150,7 @@ export function checkAgent(raw, folder) {
     character: { color, avatar, voice },
     responsibility,
     runs,
+    access: web ? 'web' : 'code',
     reads: Array.isArray(reads) ? reads : ['task'],
     produces: { kind, name: docName, title: docTitle },
     gate,
