@@ -18,6 +18,7 @@
 # Before the flows, the seeds run again (seed.sh), so the run starts from the data the specs were written
 # against and not from what Scout's agent left behind.
 #
+# The flows run with Scout's .env.local loaded (the emulator hosts and demo project id, as the seeds have).
 # Env: SCOUT_OUT, SCOUT_BASE_URL, SCOUT_ONLY_GREP (only the flows HQ asked to re-run), CREW_DIR,
 # PR_NUMBER and SCOUT_REUSED (for seed.sh).
 # Usage: .crew/scripts/scout/record.sh      (from the repo root, after start-env.sh)
@@ -65,7 +66,14 @@ run_flows() {
     echo "Re-running only: $SCOUT_ONLY_GREP"
     args+=(--grep "$SCOUT_ONLY_GREP")
   fi
-  npx playwright "${args[@]}" 2>&1 | tee "$OUT/playwright.log"
+  # The specs run under the app's emulator environment, as the seeds do (seed.sh): a spec that imports the
+  # repo's scripts/scout/fixtures.mjs to read what its flow wrote needs the emulator hosts and the demo
+  # project id, or its guard exits before any test. Only Scout's own .env.local (dummy values) is loaded.
+  (
+    if grep -q '^# scout-env' .env.local 2>/dev/null; then set -a; . ./.env.local; set +a; fi
+    export SCOUT_BASE_URL="$BASE"
+    npx playwright "${args[@]}"
+  ) 2>&1 | tee "$OUT/playwright.log"
   local code=${PIPESTATUS[0]}
   echo "[Scout] Playwright exited with $code"
   local why
