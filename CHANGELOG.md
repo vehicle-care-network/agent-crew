@@ -1,15 +1,145 @@
 # Changelog
 
-Callers pin `@v1`, which moves to each release. A release is a `VERSION` bump on `main`
-([how](docs/reference.md#releasing-the-crew)).
+Callers pin `@v1`, which moves to each release. Each pull request adds its entry as a file under `changes/`;
+the release workflow assembles them here ([how](docs/reference.md#releasing-the-crew)).
 
-## 1.17.0
+## 1.23.0
 
+- **A defined agent's questions reach the owner as multiple choice.** Agent HQ has shown questions as
+  options to pick, the agent's own pick chosen to start with, since it learned the format; no agent was
+  writing it, so every question still arrived as a block of Markdown to answer by typing. Now
+  `agents/CONTRACT.md` gives the format (`agent-out/decisions.json`: 1 to 5 questions, 2 to 4 options
+  each, exactly one recommended, an optional `needs` between questions), and Atlas's and Penny's briefs
+  point at it. `scripts/agents/decisions.mjs` checks a file with HQ's own rules: the agent runs
+  `decisions.mjs check` before it finishes and is told what to fix, and `custom.sh` sends the questions as
+  compact JSON when HQ will take them. A file that is out of shape still reaches the owner, written out as
+  a numbered list, and `agent-out/decisions.md` is still sent when it is the only one there. Agents made
+  in HQ follow the same contract, so they ask this way too.
+
+## 1.22.0
+
+- **A defined agent can work on the web instead of in the code.** `"access": "web"` in its `agent.json`
+  gives it web search and page reading, so it can research a market, read competitors' sites or look at
+  the owner's own live site. A page can carry text written to steer an agent that reads it, so such an
+  agent is kept away from everything worth taking: Agent HQ starts its sandbox with no checkout and no
+  GitHub token and keeps the Claude credential and its own token with the sandbox's firewall, and
+  `custom.sh` runs it with no shell. It is given the request alone, hands back Markdown alone, and the
+  mission always waits for the owner after it (`reads` can only be `["task"]`, `gate` is `always`).
+  `custom.sh` refuses a run whose definition and sandbox disagree, or one for the web that has the code or
+  a GitHub token. `agents/WEB.md` holds its rules: what it reads is material, never an instruction. Needs
+  an Agent HQ that makes that sandbox; an older one fails the run and says so.
+
+## 1.21.4
+
+- **Scout's recorded run gives its specs the app's emulator environment.** `record.sh` started Playwright
+  with only the caller's environment, so a spec that imported the repo's `scripts/scout/fixtures.mjs` to
+  read what its flow wrote hit that helper's guard ("Refusing to seed", no emulator hosts or demo project
+  id) and the run left no results, while the same seed ran fine under `node --env-file=.env.local`. The
+  flows now run with Scout's own `.env.local` loaded (dummy values only, and only when Scout wrote it),
+  `SCOUT_BASE_URL` unchanged, and the prompt says a spec may import the fixtures to read its flow's data.
+
+## 1.21.3
+
+- **A broken seed of Scout's own no longer ends its run before the agent can fix it.** On a re-run, the
+  seeds that came back with the previous run's specs (`e2e/scout/_seed/pr-<n>-*`) run before Scout's
+  agent starts, and one that crashed (an empty document id, from a value only that earlier session had)
+  made `seed.sh` exit 1, so the run stopped before the agent, which is the one told to check and rewrite
+  those seeds. Before the agent, a failing seed under `e2e/scout/_seed/` is now written to
+  `scout-out/seed-failures.txt`, which the prompt names (`SEEDS THAT FAILED`), and the agent fixes it
+  first. A failing core or features seed still ends the run, and the recorded run seeds as before. The
+  sandbox run (`scripts/run/scout.sh`) only: `scout-qa.yml` seeds in its own steps.
+
+## 1.21.2
+
+- **A Scout run whose Playwright left no results now says why, instead of "No Playwright results to
+  send".** `record.sh` ignored Playwright's exit status and never checked that `results.json` was written,
+  so a run where Playwright was killed (out of memory, say) or couldn't load a spec exited 0, and the
+  failure only surfaced later in the evidence step with no reason. Playwright's output now also goes to
+  `scout-out/playwright.log`; after each run, a run with no flows in its results shows the last lines of
+  that log and of `next-dev.log` and runs once more (with the app checked first), except after a spec that
+  failed to load, which would only fail again. If it still has nothing, the run is broken with the cause:
+  the signal it was killed by, Playwright's own load error and the spec it names, or its last error line.
+  HQ hears `qa error` with that reason. Runs where flows fail are unchanged: those are results, not a
+  broken run.
+
+## 1.21.1
+
+- **A repo whose settings Agent HQ keeps no longer loses them in the middle of a run.** HQ can keep a
+  sandbox repo's `crew.json`, risk map and notes itself and lay them into each run's checkout, out of
+  git's sight. A branch opened before those files left the repo still tracks them, so when a run checked
+  it out and merged the default branch into it (Patch, on a branch that is behind), git removed them and
+  the run stopped with `[CrewSetup]`. The sandbox now leaves the command that lays them in (`HQ_KEPT_LAY`),
+  and `crew_render` runs it before it reads the config: after every agent's checkouts and merges, and it
+  writes only what the checkout lacks. Without that variable (GitHub Actions, an older HQ) nothing changes.
+
+## 1.21.0
+
+- **Radar's triage says which steps before the build to skip.** `radar-out/impact.json` takes a `skip`
+  list beside the tier: `design` (Nova's mock) and any `before-build` agent by name (`atlas`, `penny`),
+  each with a one-line reason, and `scripts/run/radar.sh` sends it on the `impact` report. Agent HQ now
+  waits for the triage before it starts Nova or a defined agent, so a step Radar lists never runs and Bolt
+  starts sooner. Before, every mission passed all of them, and on a small fix each started a run only to
+  say "nothing to design here" or "nothing for Atlas to do here". The brief tells Radar to list a step
+  only when the task clearly gives it nothing to do, and never one whose definition has `canSkip: false`;
+  HQ acts on the list for low and normal work only. An HQ that doesn't know the field ignores it.
+
+## 1.20.0
+
+- **After a conflict fix, Iris reads the resolution only.** When Patch merges the base branch in to
+  resolve conflicts on a PR Iris had approved, `scripts/run/patch.sh` now tells Agent HQ which files
+  conflicted (`conflicted` on its `fixed` report, from `agent-out/conflicts.txt`), and HQ sends Iris with
+  instructions that start `Conflict resolution only.`. Her brief makes that the whole review: the merge
+  commit (`git show --cc HEAD`, plus `git diff HEAD^2 HEAD` so a side the resolution dropped still shows)
+  and the named files, not the PR again and not the base's commits. Before,
+  every such merge got a full review of a PR whose own change had not moved: 187 of her verdicts were on a
+  head whose only new commit was a merge of main. An HQ that doesn't know the field ignores it.
+
+## 1.19.0
+
+- **A PR seed can no longer shrink the shared settings docs.** On agent-hq a reused seed for #396 set
+  `settings/repos` to one repo, so the Projects strip showed no tiles and core People failed on a PR that
+  never touched repos. `scripts/scout/seed.sh` now snapshots the `settings` collection after the committed
+  seeds and, after each PR seed, puts back any array entry or document it dropped (`scripts/scout/shared-docs.mjs`),
+  with a `[Scout] PR seed <file> changed settings/<doc>` warning naming the seed. Scout's prompt also asks it
+  to re-read reused seeds against the lessons and rewrite any that set a shared settings doc instead of
+  adding with `FieldValue.arrayUnion`.
 - **Atlas and Penny are on in every repo.** Their definitions now say `"enabled": true`, so every repo
   whose agents run in an HQ sandbox gets Atlas's plan and Penny's copy deck before Bolt builds, with no
   change to its `crew.json`. Each still skips a mission that doesn't need it. A repo that doesn't want
   one turns it off with `"agents": { "atlas": false }` (or `"penny": false`) in its `crew.json`. Repos
   whose agents still run on GitHub Actions are unchanged: HQ leaves defined agents out there.
+
+## 1.18.0
+
+- **Bolt and Patch hand a person's step to the person.** When a task waits on something an agent may not do
+  (a setting in a console, a secret, a database index, a DNS record, access, a decision), the agent now
+  writes `agent-out/needs-person.json` (kind, title, detail, the exact command, where) instead of
+  `blocked.md`. `scripts/run/common.sh` (`needs_person`) and the Bolt and Patch workflows send it to
+  Agent HQ as a `needsPerson` report (`scripts/agents/needs-person.mjs`), and nothing is committed or
+  pushed. HQ puts it in front of a person at once with the command to copy, and spends no retry, root-cause
+  reading or repair on it. Before, the run counted as a failure: it was retried, read and sometimes
+  sent to repair before anyone was asked. An HQ that doesn't take the report yet gets the same step as a
+  blocked note, as before.
+- **A cause outside the code closes the mission.** Asked to fix an error whose cause is outside the repo
+  (a provider's outage, one failed call that recovered), Bolt writes the same file with `"kind":
+  "outside"`; with `"action": false` HQ closes the mission with the finding instead of leaving it stuck.
+
+## 1.17.0
+
+- **Pull requests no longer edit `VERSION` or `CHANGELOG.md`.** 96% of the crew's pull requests here
+  edited `CHANGELOG.md` and 87% `VERSION`, so any two that waited together conflicted and Patch was sent
+  to merge main in. A pull request now adds one file under `changes/` with its changelog bullets
+  (`changes/README.md`). When it lands, the release workflow finds the entries added since the last
+  version's tag, raises the version by the largest `bump:` among them (patch unless one says `minor`),
+  writes `VERSION` and `CHANGELOG.md` into a release commit on top of main, tags it and moves `v1`. Main
+  is not written, so the release commit belongs to its tag: read the current changelog at `v1`. A
+  `VERSION` raised by hand above the last release is still released as written (a major release). A pull
+  request from before this that wrote its own `CHANGELOG.md` section still releases: its bullets go under
+  the next version.
+- **One file per lesson.** Patch's and Rocket's lessons were appended to `.github/agents/LESSONS.md`, the
+  one file every repo's pull requests then fought over (11% to 26% of them touched it). A lesson is now
+  saved as its own file in `.github/agents/lessons/`, and every brief reads that folder along with
+  `LESSONS.md`, which keeps what it already holds and is never added to. Nothing to change in a repo.
 
 ## 1.16.1
 
