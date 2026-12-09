@@ -183,6 +183,13 @@ from its definition, and HQ reads the same folder to show the agent and place it
 - **On for a repo** with `"agents": { "<name>": true }` in its `crew.json`, unless the definition's
   `enabled` already turns it on everywhere. The repo's additions go in `.github/agents/<NAME>.notes.md`.
 - **Sandbox runs only**, with a token that can read the repo and nothing else.
+- **In the code, or on the web** (`access`). In the code, the default, is the above. An agent on the web
+  gets `WebSearch` and `WebFetch` and no shell, in a sandbox HQ makes with no checkout and no GitHub token;
+  the Claude credential and HQ's token stay with the sandbox's firewall, and the sandbox holds stand-ins.
+  It is given the request alone (as `agent-in/task.md`), hands back Markdown alone, and the mission always
+  waits for the owner after it. `custom.sh` refuses the run when the definition and the sandbox disagree
+  (`AGENT_ACCESS`), or when a run for the web has the code or a GitHub token.
+  [`agents/WEB.md`](../agents/WEB.md) holds its rules.
 
 Two are defined today, both before the build and both on in every repo unless its `crew.json` turns them
 off (`"agents": { "atlas": false }`). Atlas, the

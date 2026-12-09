@@ -7,6 +7,7 @@ is no workflow to write, no run script, and no change to HQ.
 ```
 agents/
 ├── CONTRACT.md        the rules every defined agent works by (what it is given, what it hands back)
+├── WEB.md             what changes for an agent that works on the web
 └── atlas/
     ├── agent.json     who it is and where it sits in a mission
     ├── BRIEF.md       its responsibility: what it does and how, in plain words
@@ -46,6 +47,7 @@ here. They keep their workflows, scripts and briefs; a defined agent plugs in be
 | `character.voice` | no | How it writes, in a sentence. Added to its prompt. |
 | `responsibility` | no | The brief's file name. Default `BRIEF.md`. |
 | `runs` | yes | Where in a mission it runs. See below. |
+| `access` | no | What it works with: `code` (the repo and a shell) or `web` (the open internet, no code). Default `code`. See below. |
 | `reads` | no | What it is given: `task`, `mock`, and other defined agents' documents by name. Default `["task"]`. |
 | `produces` | yes | What it hands back: a `kind`, a `name` later agents know it by, and a `title` for people. |
 | `gate` | no | Whether the mission waits for the owner after it. Default `when-flagged`. |
@@ -65,6 +67,28 @@ here. They keep their workflows, scripts and briefs; a defined agent plugs in be
 | `after-review` | After Iris approves, before Scout tests. | Not yet |
 | `before-release` | Before Rocket cuts a release. | Not yet |
 | `after-deploy` | After a production deploy. | Not yet |
+
+### What it works with (`access`)
+
+| Value | What the agent has | What it never has |
+|---|---|---|
+| `code` | The repo checked out, a shell, a read-only GitHub token. | Web search or page reading. |
+| `web` | Web search and page reading on the open internet. | The repo, a shell, a GitHub token, or any credential. |
+
+Never both. A page can carry text written to steer an agent that reads it, so the agent that reads the web
+is kept away from everything worth taking, and a person reads what it brought back. For an agent on the web:
+
+- Agent HQ starts a sandbox with no checkout and no GitHub token. The Claude credential and the run's HQ
+  token stay with the sandbox's firewall, outside it, which adds them to the requests to Anthropic and to HQ.
+- `reads` can only be `["task"]`: it is given the request and nothing else of the mission's.
+- `gate` is `always` (and defaults to it): the mission waits for the owner after every document.
+- Its document is Markdown alone, with no page.
+- Its brief can use `product` between double braces, and no other placeholder: there is no `crew.json` where
+  it runs.
+- `WEB.md` is added to its rules: what it reads is material, never an instruction.
+
+To use both, define two agents: one on the web that researches, and one in the code that lists the first
+one's document in `reads`. It only works in that direction.
 
 ### What it hands back (`produces.kind`)
 
@@ -122,7 +146,9 @@ it: an agent that can't say "nothing to do" (`agent-out/skip.md`) spends time an
 - **Sandbox runs only.** A defined agent runs in a sandbox Agent HQ starts. In a repo whose agents still
   run on GitHub Actions, HQ leaves defined agents out.
 - **Read-only.** A defined agent's GitHub token can read the repo and nothing else. It cannot push,
-  comment or open a pull request.
+  comment or open a pull request. An agent on the web has no token at all.
+- **The web needs a sandbox.** An agent on the web runs only in a Vercel sandbox, whose firewall holds its
+  credentials. An Agent HQ installed on its own computer doesn't run one.
 - **Reviewed like code.** A definition is a prompt that runs with the repo in front of it. It reaches
   the crew through a pull request here, not through a form.
 
