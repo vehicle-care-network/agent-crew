@@ -77,6 +77,27 @@ export function unreachable(rows, baseUrl = '') {
   });
 }
 
+/**
+ * A test's status for Scout, from Playwright's verdict on the test (`expected`, `unexpected`, `flaky`,
+ * `skipped`) and its last attempt's result. A `test.fail()` flow that failed as declared is `expected`
+ * with a 'failed' attempt: it passed. One that passed instead is `unexpected` with a 'passed' attempt:
+ * it failed (the bug it documents may be fixed, so the annotation should go).
+ */
+export function statusOf(t, result) {
+  const status = result.status || 'skipped';
+  if (status === 'skipped') return status;
+  if (t.status === 'expected') return 'passed';
+  if (t.status === 'unexpected' && status === 'passed') return 'failed';
+  return status;
+}
+
+/** The first line of the failure, or why a `test.fail()` flow that passed counts as failed; '' when it passed. */
+function errorOf(t, result) {
+  if (t.status === 'expected') return '';
+  if (t.status === 'unexpected' && result.status === 'passed') return 'Marked test.fail() but passed: remove the annotation if the bug it documents is fixed.';
+  return result.error?.message?.replace(/\u001b\[[0-9;]*m/g, '').split('\n')[0] || '';
+}
+
 const SIGNALS = { 1: 'SIGHUP', 2: 'SIGINT', 6: 'SIGABRT', 9: 'SIGKILL', 11: 'SIGSEGV', 15: 'SIGTERM' };
 const plain = (text) => String(text || '').replace(/\u001b\[[0-9;]*m/g, '');
 
@@ -117,7 +138,7 @@ function collectTests(suite, path = []) {
         file: spec.file,
         title: [...here, spec.title].join(' › '),
         project: t.projectName,
-        status: result.status || 'skipped',
+        status: statusOf(t, result),
         seconds: Math.round((result.duration || 0) / 1000),
         // Step screenshots attached with evidence(), in order; `screenshot` is Playwright's own final one.
         shots: attachments.filter((a) => a.contentType === 'image/png' && a.name !== 'screenshot'),
@@ -125,7 +146,7 @@ function collectTests(suite, path = []) {
         video: attachments.find((a) => a.name === 'video' && a.path) || null,
         // One entry per problem; a single console error can span several lines.
         problems: consoleText ? consoleText.split(/\n(?=console: |page error: |HTTP \d)/).filter(Boolean) : [],
-        error: result.error?.message?.replace(/\u001b\[[0-9;]*m/g, '').split('\n')[0] || '',
+        error: errorOf(t, result),
       };
     }),
   );
