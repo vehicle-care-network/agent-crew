@@ -125,7 +125,10 @@ elif [ -n "$WEB" ]; then
   # a Claude Code that can be given its whole tool list (--tools) has nothing else at all.
   WEB_TOOLS=WebSearch,WebFetch,Read,Write,Edit,Glob,Grep
   only=()
-  if claude --help 2>/dev/null | grep -q -- '--tools'; then only=(--tools "$WEB_TOOLS"); fi
+  # Read whole before it is searched: under pipefail, a grep that stops at its first match can end `claude`
+  # with a broken pipe, and the run would go on without the list.
+  claude_help=$(claude --help 2>/dev/null || true)
+  if grep -q -- '--tools' <<<"$claude_help"; then only=(--tools "$WEB_TOOLS"); fi
   CLAUDE_MINUTES=$(def .limits.minutes) run_claude "$DOC" "$PROMPT" "$MODEL" "$(def .limits.turns)" "$WEB_TOOLS" \
     --disallowedTools "Bash,BashOutput,KillShell,KillBash,Task,Agent,NotebookEdit,Skill,Workflow,RemoteTrigger,SendMessage,CronCreate,CronDelete" --strict-mcp-config ${only[@]+"${only[@]}"}
 else
