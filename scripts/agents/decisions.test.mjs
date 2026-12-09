@@ -90,6 +90,9 @@ test('sends compact JSON when HQ will take it', () => {
 test('otherwise the owner still gets the questions, as text', () => {
   assert.deepEqual(decisionsText({}), { text: '', format: 'none', warnings: [] });
   assert.deepEqual(decisionsText({ json: '  ', md: '\n' }), { text: '', format: 'none', warnings: [] });
+  // An empty list is nothing to ask: the mission must not wait on it.
+  assert.deepEqual(decisionsText({ json: '{ "questions": [] }' }), { text: '', format: 'none', warnings: ['decisions.json has no questions in it: taken as nothing to ask.'] });
+  assert.equal(decisionsText({ json: '{"questions":[]}', md: '1. Which one?' }).text, '1. Which one?');
   // An agent that still writes Markdown: sent as it was, cut at the old length.
   assert.equal(decisionsText({ md: `1. Which one?\n${'x'.repeat(5000)}` }).text.length, LIMITS.text);
   // Broken JSON beside Markdown: the Markdown.

@@ -179,7 +179,15 @@ export function asText(data) {
 export function decisionsText({ json = null, md = null }) {
   const has = (v) => typeof v === 'string' && v.trim() !== '';
   const text = (v) => v.trim().slice(0, LIMITS.text);
-  if (!has(json)) return { text: has(md) ? text(md) : '', format: has(md) ? 'text' : 'none', warnings: [] };
+  const fromMd = (warnings) => ({ text: has(md) ? text(md) : '', format: has(md) ? 'text' : 'none', warnings });
+  if (!has(json)) return fromMd([]);
+  // An empty list is "nothing to ask", written out: sending it would make the mission wait for no question.
+  try {
+    const data = JSON.parse(json);
+    if (isObject(data) && Array.isArray(data.questions) && data.questions.length === 0) return fromMd(['decisions.json has no questions in it: taken as nothing to ask.']);
+  } catch {
+    // Not JSON: handled below.
+  }
   const { questions, errors, warnings } = checkQuestions(json);
   if (questions) {
     const compact = JSON.stringify({ questions });
