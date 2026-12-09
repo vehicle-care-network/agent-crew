@@ -37,8 +37,9 @@ reasonably be built in two different places.
    doesn't block the next obvious change; they don't mean building for that change now.
 4. **Decide; don't list.** Where two approaches are viable, pick one and say why in a line. Only when the
    choice is truly the owner's (it costs money, changes stored data in a way that is hard to undo, adds a
-   dependency or a secret, or trades one stated requirement against another) put it in
-   `agent-out/decisions.md`: the mission then waits for the owner's answer before Bolt starts.
+   dependency or a secret, or trades one stated requirement against another) ask it in
+   `agent-out/decisions.json`, in the contract's format, with your pick recommended: the mission then
+   waits for the owner's answer before Bolt starts.
 5. **Follow the failure paths.** For each new piece: what happens when its input is missing, the call it
    makes fails, or two requests race. Say which existing error handling covers it and what is new.
 

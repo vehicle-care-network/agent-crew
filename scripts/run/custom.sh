@@ -157,7 +157,9 @@ if [ -z "$WEB" ] && [ -s agent-out/page.html ]; then
   page=$(node "$HQ_MJS" upload "$MISSION_ID" "agent-out/$DOC.html")
 fi
 summary=$(head -c 1200 agent-out/summary.md 2>/dev/null || true)
-decisions=$(head -c 3000 agent-out/decisions.md 2>/dev/null || true)
+# Its questions for the owner: agent-out/decisions.json as HQ shows multiple choice from, else plain text
+# (decisions.md, or the JSON written out). What was passed over, and why, goes to the run's log.
+decisions=$(node .crew/scripts/agents/decisions.mjs agent-out || true)
 hq_report "$(jq -n --arg a "$AGENT" --arg n "$DOC" --arg p "$pathname" --arg g "$page" --arg s "$summary" --arg d "$decisions" \
   '{agent:$a,type:"artifact",name:$n,pathname:$p,page:$g,summary:$s,decisions:$d}')"
 say "Done."
