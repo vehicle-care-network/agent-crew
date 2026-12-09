@@ -105,8 +105,10 @@ being accepted and never run.
 ### Whether the mission waits (`gate`)
 
 - `never`: the mission goes straight on.
-- `when-flagged`: it waits only when the agent wrote `agent-out/decisions.md`, questions that are the
-  owner's to answer. The owner approves, with or without notes, or sends the agent back with notes.
+- `when-flagged`: it waits only when the agent wrote `agent-out/decisions.json`, multiple-choice
+  questions that are the owner's to answer ([`CONTRACT.md`](CONTRACT.md) has the format, and
+  `scripts/agents/decisions.mjs` checks and sends it). The owner approves with their picks, with or
+  without notes, or sends the agent back with notes.
 - `always`: it waits for the owner's approval every time.
 
 ## How the agents are linked

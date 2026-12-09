@@ -175,7 +175,8 @@ from its definition, and HQ reads the same folder to show the agent and place it
   it lists under `skip` (and whose definition has `canSkip`) is passed over without a run, on low and
   normal work. An agent that does run may still answer "nothing to do", and the mission goes straight on.
 - **What they hand back.** A `document`: `agent-out/document.md` for the agents after it, an optional
-  `agent-out/page.html` for people, and a summary. With `agent-out/decisions.md`, or a `gate` of
+  `agent-out/page.html` for people, and a summary. With `agent-out/decisions.json` (its questions for
+  the owner, which HQ shows as multiple choice), or a `gate` of
   `always`, the mission waits for the owner before going on.
 - **How they are linked.** HQ sends every later run on the mission an `artifacts` list (the documents
   produced so far, as signed links). `upstream_fetch` in `scripts/run/common.sh` lays them into

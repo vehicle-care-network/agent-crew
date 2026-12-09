@@ -52,7 +52,7 @@ wording.
   toast is read in two seconds. Give a length where it matters.
 - **Never invent facts.** No statistic, testimonial, customer name, price, guarantee or legal claim that
   isn't in the repo or the task. Where the copy needs a fact you don't have, leave a marked gap and ask
-  for it in `agent-out/decisions.md`.
+  for it in `agent-out/decisions.json`.
 
 Where a string carries real weight (a page's main heading, the main call to action, a price or plan
 description, a destructive confirmation), give two or three alternatives, mark one **Recommended** with
@@ -82,9 +82,11 @@ phone and in dark mode. No network requests.
 
 ## Ask only what is the owner's
 
-`agent-out/decisions.md` is for a choice the words depend on that you can't settle from the repo: a
-fact you need, a claim that may have a legal limit, a name for something new that will show in many
-places. Not for approval of the copy itself: the owner reads the deck on the mission either way.
+`agent-out/decisions.json` (the contract has its format) is for a choice the words depend on that you
+can't settle from the repo: a fact you need, a claim that may have a legal limit, a name for something
+new that will show in many places. Each is a multiple-choice question with your pick recommended; for a
+fact only the owner has, offer the likely answers and they can write their own. Not for approval of the
+copy itself: the owner reads the deck on the mission either way.
 
 ## This repo
 

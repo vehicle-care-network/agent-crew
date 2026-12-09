@@ -46,3 +46,5 @@ As `CONTRACT.md` says, with these differences:
   did not answer.
 - Quote briefly and say where from. Don't copy a page's text at length.
 - Don't write `agent-out/page.html`: from the web, your document is Markdown alone.
+- Questions for the owner go in `agent-out/decisions.json` as the contract says. You have no shell to run
+  its check with, so match its example exactly: one `"recommended": true` per question, 2 to 4 options.
