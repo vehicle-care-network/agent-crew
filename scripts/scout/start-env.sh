@@ -16,7 +16,8 @@
 #   warm        paths to request once so their first compile doesn't eat a test's timeout
 #   env         extra env vars the app needs, dummy values only
 #   firebaseRules  true when the repo has firestore.rules the emulator should load
-#   blockHosts  hostnames to blackhole on CI (endpoints that need no key must still be unreachable)
+#   blockHosts  hostnames to blackhole on CI (endpoints that need no key must still be unreachable). Never
+#               on a person's own computer (an Agent HQ installed there): see where they are blocked below
 #   fakesPort   the first fake's port (default 4600); each next fake, by name, takes the next port
 # The repo provides scripts/scout/seed.mjs (base seed) and scripts/scout/fixtures.mjs (guarded helpers).
 #
@@ -114,9 +115,21 @@ if [ -n "${CI:-}" ] && [ -n "${hosts// /}" ]; then
       *) keep="$keep $h" ;;
     esac
   done
+  # /etc/hosts is only Scout's to edit on a runner made for this run (a sandbox, a GitHub Actions runner). An
+  # Agent HQ on a person's own computer runs the crew there with CI set (HQ gives each of those runs its
+  # own folder, HQ_TMP): the line would stay in that person's /etc/hosts after the run and cut the host off
+  # for everything they do, and `sudo` asks for a password nobody is there to type, which ended the run.
+  # There, and on any runner where sudo would ask, the hosts stay reachable, as when a person runs this
+  # script by hand: the app still has no key for them, so only calls that need none get through.
   if [ -n "${keep# }" ]; then
-    echo "[ScoutEnv] Blocking on this runner:${keep}"
-    for h in $keep; do echo "0.0.0.0 $h"; done | sudo tee -a /etc/hosts >/dev/null
+    if [ -n "${HQ_TMP:-}" ]; then
+      echo "[ScoutEnv] Not blocking${keep}: this run is on a person's own computer, and blocking would edit its /etc/hosts"
+    elif ! sudo -n true 2>/dev/null; then
+      echo "::warning::[ScoutEnv] Not blocking${keep}: sudo needs a password here, so /etc/hosts can't be edited"
+    else
+      echo "[ScoutEnv] Blocking on this runner:${keep}"
+      for h in $keep; do echo "0.0.0.0 $h"; done | sudo tee -a /etc/hosts >/dev/null
+    fi
   fi
 fi
 
