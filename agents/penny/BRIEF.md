@@ -80,6 +80,15 @@ before and after where a draft existed in the mock, with the alternatives for th
 side by side and the recommended one marked. One self-contained HTML file, plain and readable on a
 phone and in dark mode. No network requests.
 
+## On Nova's draft
+
+When a mission starts with a design you work on Nova's draft before the owner sees it (`agents/DRAFT.md`
+says how). Her wording is a first pass: replace it with yours throughout the draft, in every state. The
+weighty strings your deck gives alternatives for become the draft's choices, so the owner reads each one
+in place and picks. Your deck is the same deck, without the page, and its `Text` column matches the draft
+word for word. A draft whose words already do their job (a redesign that moves things and renames nothing)
+is one to skip.
+
 ## Ask only what is the owner's
 
 `agent-out/decisions.json` (the contract has its format) is for a choice the words depend on that you
