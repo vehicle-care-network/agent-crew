@@ -34,6 +34,32 @@ APP_PORT="${SCOUT_APP_PORT:-$(cfg port)}"
 FS_PORT="${SCOUT_FS_PORT:-8080}"
 AUTH_PORT="${SCOUT_AUTH_PORT:-9099}"
 mkdir -p "$OUT"
+
+# One Scout environment at a time on a computer (env-lock.sh says why and how). It is taken before anything
+# starts; then nothing may answer on its ports, since whatever did would not be this run's, and "is up"
+# below only means "the port answers". On a person's own computer (an Agent HQ installed there gives each
+# run HQ_TMP) the holder is usually another mission's Scout, which finishes in minutes, so this run waits
+# for it. A runner made for this run has nobody to wait for.
+. "$(dirname "$0")/env-lock.sh"
+ENV_WAIT="${SCOUT_ENV_WAIT:-$([ -n "${HQ_TMP:-}" ] && echo 1200 || echo 0)}"
+scout_lock_take "$ENV_WAIT" "$APP_PORT" "$FS_PORT" "$AUTH_PORT" || exit 1
+# Started again in the same checkout (an agent trying a flow a second time): its emulators and fakes stay
+# as they are while they still run on the same ports, as they always did (a second firebase could not
+# start there, and the first went on answering); start-app.sh starts the app again by itself. When they
+# no longer run, or the ports changed, what the earlier start left is stopped and this is a first start.
+KEEP=""
+if [ -n "$SCOUT_ENV_HELD" ]; then
+  if scout_server_alive "$OUT/emulators.pid" && scout_lock_same_ports "$APP_PORT" "$FS_PORT" "$AUTH_PORT"; then
+    KEEP=1
+    echo "[ScoutEnv] The emulators this checkout started earlier are still up; keeping them"
+  else
+    scout_lock_restart "$APP_PORT" "$FS_PORT" "$AUTH_PORT"
+    rm -f "$OUT/next-dev.pid" "$OUT/emulators.pid" "$OUT/fakes.pid"
+  fi
+fi
+# Refused, it has started nothing, so the environment goes straight back.
+[ -n "$KEEP" ] || scout_ports_free "$ENV_WAIT" "$APP_PORT" "$FS_PORT" "$AUTH_PORT" || { scout_lock_release; exit 1; }
+
 # The fakes this run uses, each with its port, written to $OUT/fakes/plan.json.
 fakes() { SCOUT_OUT="$OUT" node "$(dirname "$0")/fakes.mjs" "$@"; }
 SCOUT_APP_URL="http://localhost:${APP_PORT}" SCOUT_FAKES_PORT="${SCOUT_FAKES_PORT:-$(cfg fakesPort)}" fakes plan
@@ -86,8 +112,16 @@ cat > firebase.scout.json <<EOF
 }
 EOF
 
-wait_for() { # url, label, log, seconds
+wait_for() { # url, label, log, seconds, [pid file of the server this run started for it]
   for _ in $(seq 1 "$4"); do
+    # Its own server has stopped: nothing will come up, and whatever answers there isn't this run's. Said
+    # now, with the usual reason on a shared computer, instead of after the full wait (or never, when
+    # another run's server answered on the port).
+    if [ -n "${5:-}" ] && ! scout_server_alive "$5"; then
+      echo "::error::[ScoutEnv] $2 stopped while it was starting. If the log below says a port is taken, or that several emulator suites run for one project, something else on this computer is running Firebase emulators for project $PROJECT: stop it, then run Scout again. Last lines of $3:" >&2
+      tail -40 "$3" >&2
+      exit 1
+    fi
     if curl -s -o /dev/null "$1"; then echo "[ScoutEnv] $2 is up"; return 0; fi
     sleep 1
   done
@@ -135,9 +169,12 @@ fi
 
 fake_urls="$(fakes urls)"
 if [ -n "$fake_urls" ]; then
-  set -m
-  fakes serve > "$OUT/fakes.log" 2>&1 &
-  echo $! > "$OUT/fakes.pid"
+  if [ -z "$KEEP" ] || ! scout_server_alive "$OUT/fakes.pid"; then
+    set -m
+    fakes serve > "$OUT/fakes.log" 2>&1 &
+    echo $! > "$OUT/fakes.pid"
+    scout_lock_add "$(cat "$OUT/fakes.pid")"
+  fi
   for u in $fake_urls; do wait_for "$u" "Fake at ${u%/__fake/health}" "$OUT/fakes.log" 20; done
 fi
 
@@ -145,15 +182,31 @@ fi
 FIREBASE="${SCOUT_FIREBASE:-npx --yes firebase-tools@15}"
 # Job control gives each background server its own process group, so stop-env.sh can stop the whole tree.
 set -m
-$FIREBASE emulators:start --only firestore,auth --project "$PROJECT" --config firebase.scout.json \
-  > "$OUT/emulators.log" 2>&1 &
-echo $! > "$OUT/emulators.pid"
-wait_for "http://localhost:${FS_PORT}" "Firestore emulator" "$OUT/emulators.log" 120
-wait_for "http://localhost:${AUTH_PORT}" "Auth emulator" "$OUT/emulators.log" 60
+if [ -z "$KEEP" ]; then
+  $FIREBASE emulators:start --only firestore,auth --project "$PROJECT" --config firebase.scout.json \
+    > "$OUT/emulators.log" 2>&1 &
+  echo $! > "$OUT/emulators.pid"
+  scout_lock_add "$(cat "$OUT/emulators.pid")"
+fi
+wait_for "http://localhost:${FS_PORT}" "Firestore emulator" "$OUT/emulators.log" 120 "$OUT/emulators.pid"
+# Its java process is in a group of its own, so it is written down too: stop-env.sh stops it by pid.
+scout_lock_add_firestore "$FS_PORT"
+wait_for "http://localhost:${AUTH_PORT}" "Auth emulator" "$OUT/emulators.log" 60 "$OUT/emulators.pid"
 
 set -a; . ./.env.local; set +a
 node scripts/scout/seed.mjs
 
 # The app itself, in its own script: record.sh starts it again when it stops answering mid-run.
 SCOUT_OUT="$OUT" SCOUT_APP_PORT="$APP_PORT" bash "$(dirname "$0")/start-app.sh"
+
+# Checked once more that what answers is this run's own: a server of its own that stopped while the rest
+# started (something took its port after the check above) would leave this run on someone else's app or
+# data without a word.
+for name in emulators next-dev; do
+  if ! scout_server_alive "$OUT/$name.pid"; then
+    echo "::error::[ScoutEnv] Scout's own ${name/next-dev/app} stopped while the environment was starting, so what answers on its port is not this run's: something else on this computer took the port. Last lines of $OUT/$name.log:" >&2
+    tail -20 "$OUT/$name.log" >&2 || true
+    exit 1
+  fi
+done
 echo "[ScoutEnv] Ready at http://localhost:${APP_PORT} (project $PROJECT)"

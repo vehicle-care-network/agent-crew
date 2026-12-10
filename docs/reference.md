@@ -347,6 +347,18 @@ HQ and no workflow.
   environment never sets it. It is applied only on a runner made for the run (a sandbox, a GitHub Actions
   runner). An Agent HQ installed on a person's own computer runs Scout there, and Scout never edits that
   computer's `/etc/hosts`: the hosts stay reachable, the log says so, and the app still has no key for them.
+- **One Scout environment at a time on a computer.** The app and the emulators listen on fixed ports
+  (`scout.port`, 8080, 9099) under one emulator project, so two can't be up together. `start-env.sh` takes
+  the environment before it starts anything (`scripts/scout/env-lock.sh`: a directory,
+  `/tmp/agent-crew-scout-env-<uid>.lock`, naming the checkout, the run and the servers it started) and
+  `stop-env.sh` gives it back; every run script stops an environment its agent started and left up. On a
+  person's own computer (an Agent HQ installed there; `HQ_TMP` is set) a second run waits for the first,
+  up to 20 minutes (`SCOUT_ENV_WAIT`, seconds); anywhere else it ends at once. What a killed run left
+  behind (its run has ended, its checkout is gone, or nothing it started still runs) is stopped by the
+  next run, the Firestore emulator's own java process included. A port that already answers for any other
+  reason is never Scout's to use or to stop: the run ends naming the port, the process that holds it and
+  how to free it (stop it, or `SCOUT_APP_PORT`, `SCOUT_FS_PORT`, `SCOUT_AUTH_PORT`). A server of the run's
+  own that stops while starting ends the start at once: "is up" only ever meant "the port answers".
 - `scout.app: false` (optional): the repo has no app to open in a browser (a library, scripts, the crew
   itself). Scout then runs `commands.test` and reports that as its one flow, passed or failed with the
   first failing line; a coverage or scheduled regression run does nothing. The other `scout` keys stay
