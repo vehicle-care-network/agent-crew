@@ -60,6 +60,11 @@ test('the draft must hold each choice, showing the recommended words', () => {
   // Marked in two states; one of them written by the draft's script, which can't be compared.
   assert.equal(errorsOf([HEADING], MOCK + '<script>el.innerHTML = `<h1 data-choice="plans-heading">${title}</h1>`</script>'), '');
   assert.deepEqual(shownIn(MOCK, 'buy'), { count: 1, texts: ['Start the Pro plan'] });
+  // A price or a + in the copy is still copy, so a wrong one is caught; strings the script joins aren't.
+  const PRICE = { id: 'price', where: 'Plan card, price', options: [option('A', '$29 a month for 2+ bays', true), option('B', '$29/mo')] };
+  assert.equal(errorsOf([PRICE], '<p data-choice="price">$29 a month for 2+ bays</p>'), '');
+  assert.match(errorsOf([PRICE], '<p data-choice="price">$39 a month for 2+ bays</p>'), /The draft must show the recommended one/);
+  assert.equal(errorsOf([PRICE], MOCK + `<script>el.innerHTML = '<p data-choice="price">' + price + '</p>'</script>`), '');
 });
 
 test('the command line says ok or what to fix, and sends only good choices', () => {
