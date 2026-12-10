@@ -93,8 +93,7 @@ draft_with() {
   [ -s agent-out/document.md ] || { back "$title didn't write agent-out/document.md"; return 0; }
   # A draft that lost half of itself, or its bar of options, was broken rather than reworded.
   was=$(wc -c < agent-out/mock.nova.html | tr -d ' ')
-  size=$(wc -c < agent-out/mock.html 2>/dev/null | tr -d ' ')
-  size=${size:-0}
+  size=0; [ ! -f agent-out/mock.html ] || size=$(wc -c < agent-out/mock.html | tr -d ' ')
   [ "$size" -ge $((was / 2)) ] || { back "$title left the draft at $size bytes of $was"; return 0; }
   if grep -Eq 'mockbar|data-mock-controls' agent-out/mock.nova.html && ! grep -Eq 'mockbar|data-mock-controls' agent-out/mock.html; then back "$title's draft lost Nova's bar of options and states"; return 0; fi
   choices=$(node .crew/scripts/agents/choices.mjs agent-out || true)

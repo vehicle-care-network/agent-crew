@@ -34,8 +34,9 @@ export function shownIn(html, id) {
     const end = rest.search(new RegExp(`</${m[1]}\\s*>`, 'i'));
     if (end < 0) continue;
     const inner = rest.slice(0, end);
-    // Text built by the draft's script (a template with ${…} or a + in it) can't be compared here.
-    if (!/[<$`+]/.test(inner)) found.texts.push(one(decode(inner)));
+    // Text built by the draft's script (a template with ${…}, or strings joined with +) can't be compared
+    // here. A plain $ or + is copy ("$29 a month", "2+ bays") and is.
+    if (!/<|\$\{|`|['"]\s*\+|\+\s*['"]/.test(inner)) found.texts.push(one(decode(inner)));
   }
   return found;
 }
