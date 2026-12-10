@@ -8,6 +8,7 @@ is no workflow to write, no run script, and no change to HQ.
 agents/
 ├── CONTRACT.md        the rules every defined agent works by (what it is given, what it hands back)
 ├── WEB.md             what changes for an agent that works on the web
+├── DRAFT.md           what changes for an agent that works on Nova's draft
 └── atlas/
     ├── agent.json     who it is and where it sits in a mission
     ├── BRIEF.md       its responsibility: what it does and how, in plain words
@@ -56,6 +57,7 @@ here. They keep their workflows, scripts and briefs; a defined agent plugs in be
 | `model` | yes | The Claude model it runs on. |
 | `limits` | no | `turns` (10 to 200, default 80) and `minutes` (5 to 60, default 45) for one run. |
 | `order` | no | Among agents that run in the same place, lower goes first. Default 100. |
+| `draft` | no | `true`: on a mission that starts with a design, it works on Nova's draft with her. Default `false`. See below. |
 
 ### Where it runs (`runs`)
 
@@ -67,6 +69,22 @@ here. They keep their workflows, scripts and briefs; a defined agent plugs in be
 | `after-review` | After Iris approves, before Scout tests. | Not yet |
 | `before-release` | Before Rocket cuts a release. | Not yet |
 | `after-deploy` | After a production deploy. | Not yet |
+
+### With Nova, on her draft (`draft`)
+
+An agent that runs `before-build` takes its turn after the owner approved the design. With `"draft": true`
+it works earlier on a mission that starts with a design: in Nova's run, on the draft she just drew, before
+the owner sees it ([`DRAFT.md`](DRAFT.md) has the rules). Penny does: she puts her words into the draft and
+marks the ones with alternatives, so the owner opens one draft with the design and the copy, switches
+between her alternatives in the mock viewer, and approves both at once. The agent asks no questions there.
+
+- When the owner approves, the agent's document goes to Bolt, Iris and Patch with the owner's picks, and
+  the agent doesn't run again before the build.
+- On a revision Nova redraws and the agent goes over the new draft, with the same notes.
+- On a mission with no design (a build from the start, or one Nova found nothing to draw for), and where
+  Nova runs on GitHub Actions, it takes its usual turn before the build.
+- It needs `"runs": "before-build"`, `"access": "code"` and a document. One agent joins a draft today: of
+  those on for the repo, the first by `order`.
 
 ### What it works with (`access`)
 

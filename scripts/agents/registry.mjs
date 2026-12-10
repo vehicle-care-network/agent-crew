@@ -143,6 +143,12 @@ export function checkAgent(raw, folder) {
   const order = d.order === undefined ? 100 : d.order;
   if (!within(order, { min: 0, max: 1000 })) bad('"order" must be a whole number from 0 to 1000 (lower runs first among agents in the same place)');
 
+  // It joins Nova on a draft (agents/DRAFT.md): in her run and on her file, so only an agent in the code whose
+  // document goes to the build.
+  const draft = d.draft === undefined ? false : d.draft;
+  if (typeof draft !== 'boolean') bad('"draft" must be true or false');
+  else if (draft && (runs !== 'before-build' || web || kind !== 'document')) bad('"draft": true needs "runs": "before-build", "access": "code" and a document: the agent works on Nova\'s draft in her run, and its document goes to the build');
+
   const agent = {
     name,
     title,
@@ -159,6 +165,7 @@ export function checkAgent(raw, folder) {
     model,
     limits: { turns, minutes },
     order,
+    draft: draft === true,
   };
   return { agent, errors };
 }

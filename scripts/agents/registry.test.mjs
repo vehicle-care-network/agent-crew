@@ -119,3 +119,18 @@ test('an agent in the code may read the document of one on the web, never the ot
   const back = crew({ finder: { ...scout, reads: ['task', 'plan'], order: 30 }, atlas: good });
   assert.match(loadRegistry(back).errors.join('\n'), /finder: "reads" can only be \["task"\]/);
 });
+
+test('an agent can say it works on Nova\'s draft, when it is one whose document goes to the build', () => {
+  assert.equal(checkAgent(good, 'atlas').agent.draft, false);
+  const on = checkAgent({ ...good, draft: true }, 'atlas');
+  assert.deepEqual(on.errors, []);
+  assert.equal(on.agent.draft, true);
+  assert.match(checkAgent({ ...good, draft: 'yes' }, 'atlas').errors.join('\n'), /"draft" must be true or false/);
+  assert.match(checkAgent({ ...good, draft: true, access: 'web' }, 'atlas').errors.join('\n'), /"draft": true needs/);
+});
+
+test('the crew\'s own agents pass, and Penny is the one on drafts', () => {
+  const { agents, errors } = loadRegistry(new URL('../../agents', import.meta.url).pathname);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(agents.filter((a) => a.draft).map((a) => a.name), ['penny']);
+});

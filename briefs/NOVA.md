@@ -55,6 +55,11 @@ redesign to continue from, and the notes apply as in a revision.
    times, amounts), never lorem ipsum.
 5. **Keep it honest.** Label it as a mock in a small corner badge. Don't show data the product can't have
    or actions the task didn't ask for.
+6. **Write real words, in the markup.** A copywriter may go over your draft before the owner sees it and
+   change its wording, so every piece of text a person reads sits in its own element as plain text, not
+   assembled from fragments in script. A draft you continue from may carry `data-choice` attributes: those
+   mark the copywriter's words. Keep the attribute on the element and leave its text as it is unless the
+   notes ask to change it.
 
 Technical rules for the file:
 

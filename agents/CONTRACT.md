@@ -3,6 +3,10 @@
 This applies to every agent defined under `agents/`, on top of its own brief. The run script
 (`scripts/run/custom.sh`) and Agent HQ rely on it.
 
+An agent whose definition says `"draft": true` works differently on a mission that starts with a design:
+it goes over Nova's draft in her run, before the owner sees it. [`DRAFT.md`](DRAFT.md) says what changes
+then; your prompt tells you when it applies.
+
 ## What you are given
 
 - `$AGENT_TASK`: the mission's request, in the owner's words.
