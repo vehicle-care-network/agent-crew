@@ -156,6 +156,35 @@ test('emulators or an app of its own that stop while starting end the start at o
   assert.ok(!existsSync(lock) && freed(ports.fs) && freed(ports.auth), 'the failed start left nothing running');
 });
 
+test('started a second time in the same checkout, it keeps its emulators and is ready again; with them gone, it starts over', async () => {
+  const ports = { app: await freePort(), fs: await freePort(), auth: await freePort() };
+  const lock = join(realpathSync(mkdtempSync(join(tmpdir(), 'scout-lock-'))), 'env.lock');
+  const repo = checkout(ports, lock);
+  const pid = (name) => readFileSync(join(repo.root, 'scout-out', `${name}.pid`), 'utf8').trim();
+  assert.equal(repo.start().status, 0);
+  const [emulators, app] = [pid('emulators'), pid('next-dev')];
+
+  const second = repo.start();
+  assert.equal(second.status, 0, second.out);
+  assert.match(second.out, /The emulators this checkout started earlier are still up; keeping them/);
+  assert.match(second.out, new RegExp(`\\[ScoutEnv\\] Ready at http://localhost:${ports.app}`));
+  assert.equal(pid('emulators'), emulators, 'the same emulators');
+  assert.notEqual(pid('next-dev'), app, 'the app is started again, as start-app.sh always did');
+
+  // Its emulators stopped since (they crashed, say): the next start is a first start, app included.
+  spawnSync('kill', ['-TERM', '--', `-${emulators}`]);
+  assert.ok(freed(ports.fs) && freed(ports.auth));
+  const third = repo.start();
+  assert.equal(third.status, 0, third.out);
+  assert.doesNotMatch(third.out, /keeping them/);
+  assert.match(third.out, /Firestore emulator is up[\s\S]*Auth emulator is up[\s\S]*Ready at/);
+  assert.notEqual(pid('emulators'), emulators);
+
+  repo.stop();
+  assert.ok(!existsSync(lock));
+  assert.ok(!answersOn(ports.app) && !answersOn(ports.fs) && !answersOn(ports.auth), 'stopped by the time stop-env.sh returns');
+});
+
 test('a run whose agent started the environment and left it up stops it when the run ends', { skip: spawnSync('which', ['jq']).status !== 0 && 'needs jq' }, async () => {
   const ports = { app: await freePort(), fs: await freePort(), auth: await freePort() };
   const lock = join(realpathSync(mkdtempSync(join(tmpdir(), 'scout-lock-'))), 'env.lock');

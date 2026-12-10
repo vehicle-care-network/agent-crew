@@ -43,9 +43,22 @@ mkdir -p "$OUT"
 . "$(dirname "$0")/env-lock.sh"
 ENV_WAIT="${SCOUT_ENV_WAIT:-$([ -n "${HQ_TMP:-}" ] && echo 1200 || echo 0)}"
 scout_lock_take "$ENV_WAIT" "$APP_PORT" "$FS_PORT" "$AUTH_PORT" || exit 1
-# Started again in the same checkout, its own servers answer there, as before. Refused, it has started
-# nothing, so the environment goes straight back.
-[ -n "$SCOUT_ENV_HELD" ] || scout_ports_free "$ENV_WAIT" "$APP_PORT" "$FS_PORT" "$AUTH_PORT" || { scout_lock_release; exit 1; }
+# Started again in the same checkout (an agent trying a flow a second time): its emulators and fakes stay
+# as they are while they still run on the same ports, as they always did (a second firebase could not
+# start there, and the first went on answering); start-app.sh starts the app again by itself. When they
+# no longer run, or the ports changed, what the earlier start left is stopped and this is a first start.
+KEEP=""
+if [ -n "$SCOUT_ENV_HELD" ]; then
+  if scout_server_alive "$OUT/emulators.pid" && scout_lock_same_ports "$APP_PORT" "$FS_PORT" "$AUTH_PORT"; then
+    KEEP=1
+    echo "[ScoutEnv] The emulators this checkout started earlier are still up; keeping them"
+  else
+    scout_lock_restart "$APP_PORT" "$FS_PORT" "$AUTH_PORT"
+    rm -f "$OUT/next-dev.pid" "$OUT/emulators.pid" "$OUT/fakes.pid"
+  fi
+fi
+# Refused, it has started nothing, so the environment goes straight back.
+[ -n "$KEEP" ] || scout_ports_free "$ENV_WAIT" "$APP_PORT" "$FS_PORT" "$AUTH_PORT" || { scout_lock_release; exit 1; }
 
 # The fakes this run uses, each with its port, written to $OUT/fakes/plan.json.
 fakes() { SCOUT_OUT="$OUT" node "$(dirname "$0")/fakes.mjs" "$@"; }
@@ -156,10 +169,12 @@ fi
 
 fake_urls="$(fakes urls)"
 if [ -n "$fake_urls" ]; then
-  set -m
-  fakes serve > "$OUT/fakes.log" 2>&1 &
-  echo $! > "$OUT/fakes.pid"
-  scout_lock_add "$(cat "$OUT/fakes.pid")"
+  if [ -z "$KEEP" ] || ! scout_server_alive "$OUT/fakes.pid"; then
+    set -m
+    fakes serve > "$OUT/fakes.log" 2>&1 &
+    echo $! > "$OUT/fakes.pid"
+    scout_lock_add "$(cat "$OUT/fakes.pid")"
+  fi
   for u in $fake_urls; do wait_for "$u" "Fake at ${u%/__fake/health}" "$OUT/fakes.log" 20; done
 fi
 
@@ -167,10 +182,12 @@ fi
 FIREBASE="${SCOUT_FIREBASE:-npx --yes firebase-tools@15}"
 # Job control gives each background server its own process group, so stop-env.sh can stop the whole tree.
 set -m
-$FIREBASE emulators:start --only firestore,auth --project "$PROJECT" --config firebase.scout.json \
-  > "$OUT/emulators.log" 2>&1 &
-echo $! > "$OUT/emulators.pid"
-scout_lock_add "$(cat "$OUT/emulators.pid")"
+if [ -z "$KEEP" ]; then
+  $FIREBASE emulators:start --only firestore,auth --project "$PROJECT" --config firebase.scout.json \
+    > "$OUT/emulators.log" 2>&1 &
+  echo $! > "$OUT/emulators.pid"
+  scout_lock_add "$(cat "$OUT/emulators.pid")"
+fi
 wait_for "http://localhost:${FS_PORT}" "Firestore emulator" "$OUT/emulators.log" 120 "$OUT/emulators.pid"
 # Its java process is in a group of its own, so it is written down too: stop-env.sh stops it by pid.
 scout_lock_add_firestore "$FS_PORT"

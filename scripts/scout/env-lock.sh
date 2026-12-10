@@ -65,8 +65,8 @@ scout_lock_stop() { # lock directory
   done
 }
 
-# Stops what a left-over environment lists and waits for it to be gone, so its ports are free for the run
-# that takes over: ten seconds to stop by itself, then it is killed.
+# Stops what an environment lists and waits for it to be gone, so its ports are free for the run that has
+# them next: ten seconds to stop by itself, then it is killed.
 _scout_lock_clear() { # lock directory
   local pid left i
   scout_lock_stop "$1"
@@ -144,14 +144,33 @@ scout_lock_take() { # wait, app port, firestore port, auth port
     sleep 5
     SCOUT_ENV_WAITED=$((SCOUT_ENV_WAITED + 5))
   done
-  printf 'dir=%s\nrun=%s\napp=%s\nfs=%s\nauth=%s\n' "$(pwd -P)" "${SCOUT_RUN_PID:-}" "$2" "$3" "$4" > "$SCOUT_ENV_LOCK/owner"
+  _scout_lock_write "$2" "$3" "$4"
+}
+
+# Writes who has the environment: this checkout, this run, these ports, and (so far) this script alone.
+_scout_lock_write() { # app port, firestore port, auth port
+  printf 'dir=%s\nrun=%s\napp=%s\nfs=%s\nauth=%s\n' "$(pwd -P)" "${SCOUT_RUN_PID:-}" "$1" "$2" "$3" > "$SCOUT_ENV_LOCK/owner"
   echo "$$" > "$SCOUT_ENV_LOCK/pids"
 }
 
-# Gives the environment back, stopping what it still lists, when it is this checkout's.
+# Whether this checkout's environment was started on these ports.
+scout_lock_same_ports() { # app port, firestore port, auth port
+  [ "$(_scout_lock_field "$SCOUT_ENV_LOCK" app)/$(_scout_lock_field "$SCOUT_ENV_LOCK" fs)/$(_scout_lock_field "$SCOUT_ENV_LOCK" auth)" = "$1/$2/$3" ]
+}
+
+# This checkout's environment, started over: what its earlier start left running is stopped and waited
+# for, and the environment is this start's from here.
+scout_lock_restart() { # app port, firestore port, auth port
+  scout_lock_mine || return 0
+  _scout_lock_clear "$SCOUT_ENV_LOCK"
+  _scout_lock_write "$1" "$2" "$3"
+}
+
+# Gives the environment back, when it is this checkout's, once what it lists has stopped: a run that waited
+# for it starts the moment it is free, and must not find a port that is still closing.
 scout_lock_release() {
   scout_lock_mine || return 0
-  scout_lock_stop "$SCOUT_ENV_LOCK"
+  _scout_lock_clear "$SCOUT_ENV_LOCK"
   _scout_lock_remove "$SCOUT_ENV_LOCK"
 }
 

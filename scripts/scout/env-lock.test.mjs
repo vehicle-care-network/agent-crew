@@ -169,3 +169,18 @@ test('a left-over server that ignores being asked to stop is killed before the n
   assert.match(next.out, /TOOK/, next.out);
   assert.ok(await gone(stubborn.pid));
 });
+
+test('the environment is given back only once its servers have stopped, so the run that waited finds the ports closed', async () => {
+  const a = checkout();
+  const lock = lockIn(a);
+  // A server that takes a second and a half to stop after it is asked to (": next dev" is its command line).
+  const slow = spawn('bash', ['-c', `: next dev; trap 'sleep 1.5; exit 0' TERM; while :; do sleep 0.2; done`], { detached: true, stdio: 'ignore' });
+  slow.unref();
+  started.push(slow.pid);
+  await sh(a, lock, `scout_lock_take 0 3200 8080 9099; scout_lock_add ${slow.pid}`);
+  const began = Date.now();
+  assert.equal((await sh(a, lock, 'scout_lock_release')).status, 0);
+  assert.ok(!alive(slow.pid), 'gone by the time the release returns');
+  assert.ok(Date.now() - began >= 1000);
+  assert.ok(!existsSync(lock));
+});
