@@ -344,7 +344,9 @@ HQ and no workflow.
   `api.anthropic.com` (Scout's own agent runs on it; blocked, every run dies with ECONNREFUSED before
   testing, HQ records a QA error). The script skips both with a warning if a repo lists them anyway. To
   keep the app under test from calling Claude, leave `ANTHROPIC_API_KEY` out of `scout.env`: Scout's
-  environment never sets it.
+  environment never sets it. It is applied only on a runner made for the run (a sandbox, a GitHub Actions
+  runner). An Agent HQ installed on a person's own computer runs Scout there, and Scout never edits that
+  computer's `/etc/hosts`: the hosts stay reachable, the log says so, and the app still has no key for them.
 - `scout.app: false` (optional): the repo has no app to open in a browser (a library, scripts, the crew
   itself). Scout then runs `commands.test` and reports that as its one flow, passed or failed with the
   first failing line; a coverage or scheduled regression run does nothing. The other `scout` keys stay
