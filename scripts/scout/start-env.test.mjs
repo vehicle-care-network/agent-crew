@@ -97,6 +97,27 @@ test('two checkouts on the same ports: the second never starts against the first
   second.stop();
 });
 
+test('started again in the same checkout, it stops its own servers and starts afresh', async () => {
+  const ports = { app: await freePort(), fs: await freePort(), auth: await freePort() };
+  const lock = join(realpathSync(mkdtempSync(join(tmpdir(), 'scout-lock-'))), 'env.lock');
+  const repo = checkout(ports, lock);
+  const a = repo.start();
+  assert.equal(a.status, 0, a.out);
+  const firstEmulators = readFileSync(join(repo.root, 'scout-out/emulators.pid'), 'utf8').trim();
+
+  const b = repo.start();
+  assert.equal(b.status, 0, b.out);
+  assert.match(b.out, /already up from this checkout; stopping them to start again/);
+  assert.match(b.out, new RegExp(`\\[ScoutEnv\\] Ready at http://localhost:${ports.app}`));
+  assert.notEqual(readFileSync(join(repo.root, 'scout-out/emulators.pid'), 'utf8').trim(), firstEmulators);
+  assert.equal(spawnSync('kill', ['-0', firstEmulators]).status, 1, 'the first emulators were stopped');
+
+  repo.stop();
+  assert.ok(!existsSync(lock));
+  // stop-env.sh gives the environment back only once its servers are gone, so the next run finds the ports free.
+  assert.ok(!answersOn(ports.app) && !answersOn(ports.fs) && !answersOn(ports.auth), 'the ports were free when the lock was given back');
+});
+
 test('on a person’s computer the second run waits for the first instead of failing', async () => {
   const ports = { app: await freePort(), fs: await freePort(), auth: await freePort() };
   const lock = join(realpathSync(mkdtempSync(join(tmpdir(), 'scout-lock-'))), 'env.lock');

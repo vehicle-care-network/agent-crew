@@ -8,7 +8,8 @@
   to try a flow had the same effect on a Scout run, and a `firebase` that crashed left the Firestore
   emulator's java process on its port for good, so every later run failed to start. Now `start-env.sh`
   takes the environment before starting anything (`scripts/scout/env-lock.sh`) and `stop-env.sh` gives it
-  back. On a person's computer a second run waits for the first, up to 20 minutes (`SCOUT_ENV_WAIT`);
+  back, once its servers have stopped and their ports are free. Run again in the same checkout, `start-env.sh`
+  stops that checkout's own app and emulators and starts them again. On a person's computer a second run waits for the first, up to 20 minutes (`SCOUT_ENV_WAIT`);
   elsewhere it ends at once. What a killed run left behind is stopped by the next run, the emulator's java
   process included, and every run script stops an environment its agent left up. A port held by anything
   else ends the run with the port, the process holding it and how to free it; a server of the run's own

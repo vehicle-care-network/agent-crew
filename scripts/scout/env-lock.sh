@@ -65,21 +65,29 @@ scout_lock_stop() { # lock directory
   done
 }
 
-# Stops what a left-over environment lists and waits for it to be gone, so its ports are free for the run
-# that takes over: ten seconds to stop by itself, then it is killed.
+# Stops what an environment lists and waits for it to be gone, so its ports are free for the run that
+# comes next: ten seconds to stop by itself, then it is killed. Then up to five seconds more for its ports
+# to stop answering, as a server's children can outlive it for a moment. An environment that lists
+# nothing running (a start that was refused) is given back at once.
 _scout_lock_clear() { # lock directory
-  local pid left i
+  local pid left="" i p ran=""
+  for pid in $(cat "$1/pids" 2>/dev/null); do
+    if [ "$pid" != "$$" ] && _scout_pid_ours "$pid"; then ran=1; fi
+  done
+  [ -n "$ran" ] || return 0
   scout_lock_stop "$1"
   for i in $(seq 1 20); do
     left=""
     for pid in $(cat "$1/pids" 2>/dev/null); do
       if [ "$pid" != "$$" ] && _scout_pid_ours "$pid"; then left="$left $pid"; fi
     done
-    [ -n "$left" ] || return 0
+    [ -n "$left" ] || break
     sleep 0.5
   done
   for pid in $left; do kill -KILL -- "-$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null || true; done
-  sleep 1
+  for p in $(_scout_lock_field "$1" app) $(_scout_lock_field "$1" fs) $(_scout_lock_field "$1" auth); do
+    for i in $(seq 1 10); do _scout_port_busy "$p" || break; sleep 0.5; done
+  done
 }
 
 # Takes a lock directory away: its two files, then the directory. Never a tree, whatever the path was set to.
@@ -148,11 +156,21 @@ scout_lock_take() { # wait, app port, firestore port, auth port
   echo "$$" > "$SCOUT_ENV_LOCK/pids"
 }
 
-# Gives the environment back, stopping what it still lists, when it is this checkout's.
+# Gives the environment back, when it is this checkout's, once what it still lists has stopped: a run
+# waiting for it would otherwise find the ports still closing and, at the end of its wait, give up.
 scout_lock_release() {
   scout_lock_mine || return 0
-  scout_lock_stop "$SCOUT_ENV_LOCK"
+  _scout_lock_clear "$SCOUT_ENV_LOCK"
   _scout_lock_remove "$SCOUT_ENV_LOCK"
+}
+
+# Started again in the same checkout: its own servers still hold the ports, and a second firebase or app
+# can't start there. They are stopped first, and the environment is this run's from then on.
+scout_lock_restart() {
+  echo "[ScoutEnv] Scout's app and emulators are already up from this checkout; stopping them to start again"
+  _scout_lock_clear "$SCOUT_ENV_LOCK"
+  echo "$$" > "$SCOUT_ENV_LOCK/pids"
+  SCOUT_ENV_HELD=""
 }
 
 # Whether a server this run started (by its pid file) is still running: itself, or what is left of its

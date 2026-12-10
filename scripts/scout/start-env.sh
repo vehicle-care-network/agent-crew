@@ -43,9 +43,13 @@ mkdir -p "$OUT"
 . "$(dirname "$0")/env-lock.sh"
 ENV_WAIT="${SCOUT_ENV_WAIT:-$([ -n "${HQ_TMP:-}" ] && echo 1200 || echo 0)}"
 scout_lock_take "$ENV_WAIT" "$APP_PORT" "$FS_PORT" "$AUTH_PORT" || exit 1
-# Started again in the same checkout, its own servers answer there, as before. Refused, it has started
-# nothing, so the environment goes straight back.
-[ -n "$SCOUT_ENV_HELD" ] || scout_ports_free "$ENV_WAIT" "$APP_PORT" "$FS_PORT" "$AUTH_PORT" || { scout_lock_release; exit 1; }
+# Started again in the same checkout (an agent trying a flow twice), its own servers are stopped first, as
+# they hold the ports. Refused, it has started nothing, so the environment goes straight back.
+if [ -n "$SCOUT_ENV_HELD" ]; then
+  scout_lock_restart
+  rm -f "$OUT/next-dev.pid" "$OUT/emulators.pid" "$OUT/fakes.pid"
+fi
+scout_ports_free "$ENV_WAIT" "$APP_PORT" "$FS_PORT" "$AUTH_PORT" || { scout_lock_release; exit 1; }
 
 # The fakes this run uses, each with its port, written to $OUT/fakes/plan.json.
 fakes() { SCOUT_OUT="$OUT" node "$(dirname "$0")/fakes.mjs" "$@"; }
