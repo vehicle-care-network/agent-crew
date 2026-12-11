@@ -188,6 +188,8 @@ seed) to do what they ask, keeping what still applies, then run it as above. For
 spec and `e2e/scout/core/_seed/<flow-slug>.mjs` are kept for the record: put extra data there, not in the
 shared base seed. Say in `summary.md` what you changed in the flow and how it came out. Never loosen an
 assertion to make it pass; if the request would only hide a failure, say so and leave the check in.
+When `ADJUSTMENTS` starts with "Run again as it is, changing nothing:", it is not a change: the flow is
+right and only its verdict is out of date. Change no spec or seed; just run the named flows as above.
 
 ## Rules
 
