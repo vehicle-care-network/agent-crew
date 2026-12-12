@@ -53,27 +53,42 @@ export const scopeOf = (test) => (isCore(test) ? 'core' : isFeature(test) ? 'fea
 export const coversPr = (test) => !isCore(test) || test.inPr === true;
 
 /** Chromium's errors for a page that couldn't be opened because nothing was listening, or the server went away. */
-const NO_ANSWER = /net::ERR_(CONNECTION_REFUSED|CONNECTION_RESET|CONNECTION_CLOSED|EMPTY_RESPONSE|SOCKET_NOT_CONNECTED) at (\S+)/;
+const NO_ANSWER_CODE = /net::ERR_(CONNECTION_REFUSED|CONNECTION_RESET|CONNECTION_CLOSED|EMPTY_RESPONSE|SOCKET_NOT_CONNECTED)/;
+const NO_ANSWER = new RegExp(`${NO_ANSWER_CODE.source} at (\\S+)`);
 
 /**
  * The flows that failed only because the app under test wasn't answering: a navigation to the app's own
  * address (`baseUrl`; any local address when it isn't known) that was refused or dropped. Such a failure
  * is the environment going down, not the code: record.sh runs these again on an app that is up, and
  * never reports one as a failed flow.
+ *
+ * With `byConsole`, a flow whose page loaded but then lost the app counts too: its `scout-console` shows
+ * a request refused or dropped (Chromium's "Failed to load resource: net::ERR_…" names no address, so one
+ * naming no other host counts) or a fetch that failed to the app's own address or a path on it. Its
+ * assertion then times out, which says nothing about the code. record.sh uses this on the first run only,
+ * to decide on a second one; a flow failing again on an app that is up is reported as failed.
  */
-export function unreachable(rows, baseUrl = '') {
+export function unreachable(rows, baseUrl = '', { byConsole = false } = {}) {
   let origin = '';
   try {
     origin = baseUrl ? new URL(baseUrl).origin : '';
   } catch {
     origin = '';
   }
+  const isApp = (url) =>
+    origin ? url === origin || url.startsWith(`${origin}/`) || url.startsWith(`${origin}?`) : /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|\?|$)/.test(url);
+  const lostApp = (problem) => {
+    if (!problem.startsWith('console: ')) return false;
+    const urls = problem.match(/https?:\/\/[^\s'"()]+/g) || [];
+    if (urls.length) return (NO_ANSWER_CODE.test(problem) || /Failed to fetch/.test(problem)) && urls.some(isApp);
+    if (NO_ANSWER_CODE.test(problem)) return true;
+    return /Failed to fetch/.test(problem) && /(^|[\s'"(])\/[^\s/]/.test(problem.slice('console: '.length));
+  };
   return rows.filter((row) => {
     if (row.status === 'passed' || row.status === 'skipped') return false;
     const url = NO_ANSWER.exec(row.error || '')?.[2];
-    if (!url) return false;
-    if (origin) return url === origin || url.startsWith(`${origin}/`) || url.startsWith(`${origin}?`);
-    return /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|\?|$)/.test(url);
+    if (url && isApp(url)) return true;
+    return byConsole && (row.problems || []).some(lostApp);
   });
 }
 
