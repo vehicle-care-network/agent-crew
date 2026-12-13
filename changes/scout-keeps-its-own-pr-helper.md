@@ -5,3 +5,6 @@
   of `e2e/scout/_support/` named after the PR (`pr-<n>-*` or `pr<n>-*`, not a spec) now stays; edits to the
   laid-out harness and any other added file still go back. The prompt now says that anything else added
   there is deleted, and that a shared helper goes inline or in `e2e/scout/pr-<PR_NUMBER>-support.ts`.
+  That helper now also goes to HQ with the PR's specs (`scripts/scout/pr-specs.mjs`, used by
+  `upload-evidence.mjs`), so a later run that reuses those specs, or re-runs them as they are, pulls it
+  back with them instead of failing to load the same way.
