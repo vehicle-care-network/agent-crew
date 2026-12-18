@@ -9,8 +9,9 @@
  *   node .crew/scripts/agents/hq.mjs ideas-post <file> <scope>     # sends Radar's ideas
  *   node .crew/scripts/agents/hq.mjs github-token                  # prints a token to push as the HQ App (Bolt, Patch)
  *   node .crew/scripts/agents/hq.mjs qa running|error              # Scout: the run started / broke before results (env PR_NUMBER, HEAD_SHA, RUN_URL; MISSION_ID for a smoke test)
- *   node .crew/scripts/agents/hq.mjs model <agent>                 # prints the model chosen for the agent in HQ (empty when none; never fails)
- *   node .crew/scripts/agents/hq.mjs model <agent> --default       # the same, else AGENT_MODEL_<AGENT>, else the repo's .github/agents/models.default.json, else the crew's scripts/run/models.default.json (fails when none)
+ *   node .crew/scripts/agents/hq.mjs model <agent> [--gemini]      # prints the model chosen for the agent in HQ (empty when none; never fails). Without --gemini, a gemini-* choice is left out: the caller can only start Claude
+ *   node .crew/scripts/agents/hq.mjs model <agent> --default [--gemini]   # the same, else AGENT_MODEL_<AGENT>, else the repo's .github/agents/models.default.json, else the crew's scripts/run/models.default.json (fails when none)
+ *   (the two flags come in either order)
  *   node .crew/scripts/agents/hq.mjs specs-pull                    # Scout in a sandbox: the specs HQ kept from this PR's previous run (env PR_NUMBER) or for this saved smoke test (env SCENARIO_ID), into e2e/scout; prints the count
  *   node .crew/scripts/agents/hq.mjs fakes-pull <dir>              # Scout: the repo's fake services from HQ's Fakes page, one <name>.json each; prints the count (never fails)
  *   node .crew/scripts/agents/hq.mjs fake-post <fakeId> <file>     # Radar: the fake it drafted from the code
@@ -49,7 +50,7 @@ async function idToken() {
 // exits; an agent missing from every table fails, so no run starts unpinned.
 const REPO_MODELS = '.github/agents/models.default.json';
 function printModel(agent, chosen) {
-  if (rest[0] !== '--default') {
+  if (!rest.includes('--default')) {
     process.stdout.write(chosen);
     process.exit(0);
   }
@@ -124,8 +125,13 @@ if (command === 'model') {
   // The model you picked for this agent in HQ (Spend › Models). Prints nothing when none is saved or HQ
   // can't be reached, so the workflow falls back to its repo variable and default. Never fails the job
   // (except with --default, for an agent that has no default: see printModel).
+  // With --gemini the caller can start Gemini too (the sandbox run scripts, through run_agent), so HQ's
+  // gemini-* choice is kept; without it (Scout, the workflows) it is left out and the fallback applies.
   const agent = missionId;
+  const gemini = rest.includes('--gemini');
+  const GEMINI = /^gemini-[a-z0-9.-]+$/;
   let model = '';
+  let ignored = '';
   try {
     const { ACTIONS_ID_TOKEN_REQUEST_URL: url, ACTIONS_ID_TOKEN_REQUEST_TOKEN: token } = process.env;
     const oidc = await fetch(`${url}&audience=agent-hq`, { headers: { Authorization: `bearer ${token}` }, signal: AbortSignal.timeout(15000) });
@@ -136,11 +142,15 @@ if (command === 'model') {
       signal: AbortSignal.timeout(15000),
     });
     const chosen = res.ok ? String((await res.json()).model || '') : '';
-    if (/^claude-[a-z0-9-]+$/.test(chosen)) model = chosen;
+    if (/^claude-[a-z0-9-]+$/.test(chosen) || (gemini && GEMINI.test(chosen))) model = chosen;
+    else if (chosen) ignored = chosen;
   } catch {
     // fall through: no choice
   }
-  console.error(`[AgentHq] Model from Agent HQ for ${agent}: ${model || 'none saved'}`);
+  let said = model || 'none saved';
+  if (ignored && !gemini && GEMINI.test(ignored)) said = `${ignored} not used, this run can only start Claude; using the fallback model`;
+  else if (ignored) said = `'${ignored.slice(0, 60)}' not used, not a claude-*${gemini ? ' or gemini-*' : ''} model name; using the fallback model`;
+  console.error(`[AgentHq] Model from Agent HQ for ${agent}: ${said}`);
   printModel(agent, model);
 }
 if (command === 'fakes-pull') {
