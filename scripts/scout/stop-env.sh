@@ -9,6 +9,11 @@ for name in next-dev emulators fakes; do
     rm -f "$OUT/$name.pid"
   fi
 done
+# Gives the environment back for the next run (env-lock.sh), after stopping what the groups above don't
+# reach: the Firestore emulator's java process, which is in a group of its own. When firebase had died
+# first it stayed up on its port, and every run after found the port taken.
+. "$(dirname "$0")/env-lock.sh"
+scout_lock_release
 grep -q '^# scout-env' .env.local 2>/dev/null && rm -f .env.local
 rm -f firebase.scout.json
 echo "[ScoutEnv] Stopped"

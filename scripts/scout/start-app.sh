@@ -37,8 +37,19 @@ set -m
 env -u CLAUDE_CODE_OAUTH_TOKEN -u ANTHROPIC_API_KEY -u GH_TOKEN -u GITHUB_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL \
   npx next dev -p "$APP_PORT" > "$OUT/next-dev.log" 2>&1 &
 echo $! > "$OUT/next-dev.pid"
+# Part of what keeps this checkout's Scout environment taken (env-lock.sh), and of what the next run stops
+# if this one is killed before it can.
+. "$(dirname "$0")/env-lock.sh"
+scout_lock_add "$(cat "$OUT/next-dev.pid")"
 
 for _ in $(seq 1 240); do
+  # Its own server has stopped (its port was taken, most often): an app that answers there now is someone
+  # else's, with other code and other data, and "is up" would send the run on to test that one.
+  if ! scout_server_alive "$OUT/next-dev.pid"; then
+    echo "::error::[ScoutEnv] Scout's app stopped while it was starting, so nothing of this run's answers on port ${APP_PORT}. If the log below says the address is in use, something else on this computer has the port: stop it, then run Scout again. Last lines of $OUT/next-dev.log:" >&2
+    tail -40 "$OUT/next-dev.log" >&2
+    exit 1
+  fi
   if curl -s -o /dev/null "http://localhost:${APP_PORT}${READY_PATH}"; then
     echo "[ScoutEnv] Next dev server is up"
     # The first request to a route compiles it; warm the pages most flows start from so tests don't time out on that.

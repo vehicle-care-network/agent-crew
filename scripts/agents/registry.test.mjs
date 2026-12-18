@@ -94,3 +94,43 @@ test('reading a document needs an agent that produces it, earlier in the same pl
 test('no agents folder is an empty crew, not an error', () => {
   assert.deepEqual(loadRegistry(join(tmpdir(), 'no-such-agents-folder')), { agents: [], errors: [] });
 });
+
+test('an agent on the web is given the request alone, and the mission always waits after it', () => {
+  const web = { ...good, access: 'web' };
+  const { agent, errors } = checkAgent(web, 'atlas');
+  assert.deepEqual(errors, []);
+  assert.equal(agent.access, 'web');
+  assert.equal(agent.gate, 'always');
+  assert.deepEqual(agent.reads, ['task']);
+  assert.equal(checkAgent(good, 'atlas').agent.access, 'code');
+
+  assert.match(checkAgent({ ...web, reads: ['task', 'mock'] }, 'atlas').errors[0], /"reads" can only be \["task"\]/);
+  assert.match(checkAgent({ ...web, reads: ['copy'] }, 'atlas').errors[0], /"reads" can only be \["task"\]/);
+  assert.match(checkAgent({ ...web, gate: 'when-flagged' }, 'atlas').errors[0], /"gate" must be "always"/);
+  assert.match(checkAgent({ ...web, gate: 'never' }, 'atlas').errors[0], /"gate" must be "always"/);
+  assert.match(checkAgent({ ...good, access: 'both' }, 'atlas').errors[0], /"access" must be one of: code, web/);
+});
+
+test('an agent in the code may read the document of one on the web, never the other way', () => {
+  const scout = { ...good, name: 'finder', access: 'web', produces: { kind: 'document', name: 'research' }, order: 10 };
+  const reader = { ...good, reads: ['task', 'research'], order: 20 };
+  const dir = crew({ finder: scout, atlas: reader });
+  assert.deepEqual(loadRegistry(dir).errors, []);
+  const back = crew({ finder: { ...scout, reads: ['task', 'plan'], order: 30 }, atlas: good });
+  assert.match(loadRegistry(back).errors.join('\n'), /finder: "reads" can only be \["task"\]/);
+});
+
+test('an agent can say it works on Nova\'s draft, when it is one whose document goes to the build', () => {
+  assert.equal(checkAgent(good, 'atlas').agent.draft, false);
+  const on = checkAgent({ ...good, draft: true }, 'atlas');
+  assert.deepEqual(on.errors, []);
+  assert.equal(on.agent.draft, true);
+  assert.match(checkAgent({ ...good, draft: 'yes' }, 'atlas').errors.join('\n'), /"draft" must be true or false/);
+  assert.match(checkAgent({ ...good, draft: true, access: 'web' }, 'atlas').errors.join('\n'), /"draft": true needs/);
+});
+
+test('the crew\'s own agents pass, and Penny is the one on drafts', () => {
+  const { agents, errors } = loadRegistry(new URL('../../agents', import.meta.url).pathname);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(agents.filter((a) => a.draft).map((a) => a.name), ['penny']);
+});

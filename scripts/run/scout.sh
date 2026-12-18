@@ -74,8 +74,14 @@ mkdir -p .github/agents .github/scout scripts/scout e2e/scout
 [ -d "$TOOLING/.github/scout" ] && cp -R "$TOOLING/.github/scout/." .github/scout/
 [ -d "$TOOLING/scripts/scout" ] && cp -R "$TOOLING/scripts/scout/." scripts/scout/
 [ -d "$TOOLING/e2e/scout/core" ] && cp -R "$TOOLING/e2e/scout/core" e2e/scout/
-# Kept feature flows: main's fill in what the PR doesn't have; the PR's own copies win.
-if [ -d "$TOOLING/e2e/scout/features" ]; then mkdir -p e2e/scout/features; cp -Rn "$TOOLING/e2e/scout/features/." e2e/scout/features/; fi
+# Kept feature flows: main's fill in what the PR doesn't have; the PR's own copies win. The PR's are laid
+# over main's first and the whole set is copied back. Not `cp -n`: on macOS it exits 1 when it skips a file
+# that is already there, and prints nothing, so a run on a Mac ended here without a word.
+if [ -d "$TOOLING/e2e/scout/features" ]; then
+  mkdir -p e2e/scout/features
+  cp -R e2e/scout/features/. "$TOOLING/e2e/scout/features/"
+  cp -R "$TOOLING/e2e/scout/features/." e2e/scout/features/
+fi
 if [ -f e2e/scout/_support/scout.ts ]; then say "Using this PR's harness (e2e/scout/_support)"; elif [ -d "$TOOLING/e2e/scout/_support" ]; then cp -R "$TOOLING/e2e/scout/_support" e2e/scout/; fi
 rm -rf "$TOOLING"
 # What the PR itself changes among those pieces is the PR's to say. A mission that corrects a core spec (the

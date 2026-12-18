@@ -21,9 +21,12 @@ cmd="${1:-}"; dir="${2:-}"
 # The core specs (and their seeds, `core/_seed/<slug>.mjs`) of the flows ADJUSTMENTS asks to change: those
 # named under SCOUT_ONLY (`Describe › test`), found by the test's quoted title in the specs as laid out.
 # Any other core spec the run edits goes back, or an adjustment could revert a PR's corrected spec.
+# An adjustment that starts with patch.sh's RERUN_AS_IS asks for no change, only a new verdict on flows
+# that are right as they are: nothing is kept then.
 ADJUSTED=()
 adjusted_specs() {
   [ -n "${SCOUT_ADJUST:-}" ] && [ -n "${SCOUT_ONLY:-}" ] && [ -d "$dir/e2e/scout/core" ] || return 0
+  case "$SCOUT_ADJUST" in "Run again as it is, changing nothing:"*) return 0 ;; esac
   local line t spec
   while IFS= read -r line; do
     t="${line##* › }"; t="${t#"${t%%[![:space:]]*}"}"; t="${t%"${t##*[![:space:]]}"}"

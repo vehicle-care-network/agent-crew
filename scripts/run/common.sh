@@ -7,6 +7,9 @@
 #   PARAMS                         JSON from HQ: the same object the workflow gets in `params`
 #   GITHUB_REPOSITORY, GH_TOKEN    the repo and an App token for it, scoped to what this agent needs
 #                                  (read; post reviews and comments; push, for Bolt, Patch and Rocket)
+#   AGENT_ACCESS=web               a defined agent on the web (agents/WEB.md): the sandbox has no checkout
+#                                  and no GH_TOKEN, and the tokens above are stand-ins (HQ's sandbox firewall
+#                                  holds the real ones). Only custom.sh runs this way.
 #   AGENT_HQ_URL                   HQ, plus ACTIONS_ID_TOKEN_REQUEST_URL/TOKEN pointed at HQ's id-token
 #                                  stand-in with the job token, so hq.mjs and usage.mjs work unchanged
 #   RUN_URL                        where a person reads this run's log (the mission in HQ)
@@ -27,6 +30,10 @@
 set -euo pipefail
 
 : "${AGENT:?AGENT must be set before sourcing common.sh}"
+# Scout's app and emulators, when this run starts them (Scout's own run, or an agent trying a flow with
+# .crew/scripts/scout/start-env.sh), are this run's: once the run has ended, whatever is left of them is
+# the next run's to stop (scripts/scout/env-lock.sh).
+export SCOUT_RUN_PID=$$
 NAME="$(tr '[:lower:]' '[:upper:]' <<<"${AGENT:0:1}")${AGENT:1}"
 say() { echo "[$NAME] $*"; }
 warn() { echo "::warning::[$NAME] $*"; }
@@ -37,8 +44,9 @@ PARAMS="${PARAMS:-{\}}"
 param() { jq -r --arg k "$1" '.[$k] // empty' <<<"$PARAMS"; }
 
 : "${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}"
-: "${GH_TOKEN:?GH_TOKEN is required}"
-export GITHUB_TOKEN="${GITHUB_TOKEN:-$GH_TOKEN}"
+# A defined agent on the web has no GitHub token, on purpose (custom.sh checks that it has none).
+[ "${AGENT_ACCESS:-}" = web ] && [ -n "${DEFINED_AGENT:-}" ] || : "${GH_TOKEN:?GH_TOKEN is required}"
+export GITHUB_TOKEN="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
 export GITHUB_SERVER_URL="${GITHUB_SERVER_URL:-https://github.com}"
 RUN_URL="${RUN_URL:-the sandbox log on the mission in HQ}"
 export RUN_URL
@@ -78,6 +86,12 @@ FAIL_REASON=""
 finish() {
   local code=$?
   heartbeat_stop
+  # An agent that started Scout's app and emulators to try a flow rarely stops them, and on a person's
+  # computer they stayed up on Scout's ports after the run, in the way of the next mission's Scout.
+  local scout_out="${SCOUT_OUT:-scout-out}"
+  if [ -f "$scout_out/emulators.pid" ] || [ -f "$scout_out/next-dev.pid" ] || [ -f "$scout_out/fakes.pid" ]; then
+    bash .crew/scripts/scout/stop-env.sh >/dev/null 2>&1 || true
+  fi
   if [ "$code" -ne 0 ] && [ -n "$MISSION_ID" ] && [ -z "$REPORTED" ]; then
     local reason="${FAIL_REASON:-The $NAME run failed in the sandbox. See $RUN_URL}"
     node "$HQ_MJS" report "$MISSION_ID" "$(jq -n --arg a "$AGENT" --arg e "${reason:0:400}" '{agent:$a,type:"failed",error:$e}')" || true

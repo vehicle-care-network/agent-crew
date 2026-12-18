@@ -87,6 +87,10 @@ How you steer Scout, from the most general to the most specific:
   and the flow, not the code, is wrong: it changes nothing and reports `{ agent: "patch", type:
   "flowWrong", only, adjust, summary }` (`only` one flow title per line, as Scout takes it), and HQ
   re-runs Scout on those flows with that adjustment instead of sending Patch again.
+  When the red flow is right as it is and only the verdict is out of date (a `test.fail()` flow that a
+  Scout without that fix counted as failed), Patch writes `agent-out/rerun.json` (`only`, `why`) and
+  sends the same report with `adjust` starting "Run again as it is, changing nothing:": Scout runs the
+  flows unchanged, and `pieces.sh` puts back any edit to a core spec, so it works for committed flows too.
 - **Keep this flow** in the evidence viewer: HQ commits one of Scout's specs to the PR's branch under
   `e2e/scout/features/<area>/`, with its seed, and adds a row to the area file. No agent involved.
 
@@ -175,7 +179,8 @@ from its definition, and HQ reads the same folder to show the agent and place it
   it lists under `skip` (and whose definition has `canSkip`) is passed over without a run, on low and
   normal work. An agent that does run may still answer "nothing to do", and the mission goes straight on.
 - **What they hand back.** A `document`: `agent-out/document.md` for the agents after it, an optional
-  `agent-out/page.html` for people, and a summary. With `agent-out/decisions.md`, or a `gate` of
+  `agent-out/page.html` for people, and a summary. With `agent-out/decisions.json` (its questions for
+  the owner, which HQ shows as multiple choice), or a `gate` of
   `always`, the mission waits for the owner before going on.
 - **How they are linked.** HQ sends every later run on the mission an `artifacts` list (the documents
   produced so far, as signed links). `upstream_fetch` in `scripts/run/common.sh` lays them into
@@ -183,6 +188,13 @@ from its definition, and HQ reads the same folder to show the agent and place it
 - **On for a repo** with `"agents": { "<name>": true }` in its `crew.json`, unless the definition's
   `enabled` already turns it on everywhere. The repo's additions go in `.github/agents/<NAME>.notes.md`.
 - **Sandbox runs only**, with a token that can read the repo and nothing else.
+- **In the code, or on the web** (`access`). In the code, the default, is the above. An agent on the web
+  gets `WebSearch` and `WebFetch` and no shell, in a sandbox HQ makes with no checkout and no GitHub token;
+  the Claude credential and HQ's token stay with the sandbox's firewall, and the sandbox holds stand-ins.
+  It is given the request alone (as `agent-in/task.md`), hands back Markdown alone, and the mission always
+  waits for the owner after it. `custom.sh` refuses the run when the definition and the sandbox disagree
+  (`AGENT_ACCESS`), or when a run for the web has the code or a GitHub token.
+  [`agents/WEB.md`](../agents/WEB.md) holds its rules.
 
 Two are defined today, both before the build and both on in every repo unless its `crew.json` turns them
 off (`"agents": { "atlas": false }`). Atlas, the
@@ -336,7 +348,21 @@ HQ and no workflow.
   `api.anthropic.com` (Scout's own agent runs on it; blocked, every run dies with ECONNREFUSED before
   testing, HQ records a QA error). The script skips both with a warning if a repo lists them anyway. To
   keep the app under test from calling Claude, leave `ANTHROPIC_API_KEY` out of `scout.env`: Scout's
-  environment never sets it.
+  environment never sets it. It is applied only on a runner made for the run (a sandbox, a GitHub Actions
+  runner). An Agent HQ installed on a person's own computer runs Scout there, and Scout never edits that
+  computer's `/etc/hosts`: the hosts stay reachable, the log says so, and the app still has no key for them.
+- **One Scout environment at a time on a computer.** The app and the emulators listen on fixed ports
+  (`scout.port`, 8080, 9099) under one emulator project, so two can't be up together. `start-env.sh` takes
+  the environment before it starts anything (`scripts/scout/env-lock.sh`: a directory,
+  `/tmp/agent-crew-scout-env-<uid>.lock`, naming the checkout, the run and the servers it started) and
+  `stop-env.sh` gives it back; every run script stops an environment its agent started and left up. On a
+  person's own computer (an Agent HQ installed there; `HQ_TMP` is set) a second run waits for the first,
+  up to 20 minutes (`SCOUT_ENV_WAIT`, seconds); anywhere else it ends at once. What a killed run left
+  behind (its run has ended, its checkout is gone, or nothing it started still runs) is stopped by the
+  next run, the Firestore emulator's own java process included. A port that already answers for any other
+  reason is never Scout's to use or to stop: the run ends naming the port, the process that holds it and
+  how to free it (stop it, or `SCOUT_APP_PORT`, `SCOUT_FS_PORT`, `SCOUT_AUTH_PORT`). A server of the run's
+  own that stops while starting ends the start at once: "is up" only ever meant "the port answers".
 - `scout.app: false` (optional): the repo has no app to open in a browser (a library, scripts, the crew
   itself). Scout then runs `commands.test` and reports that as its one flow, passed or failed with the
   first failing line; a coverage or scheduled regression run does nothing. The other `scout` keys stay
