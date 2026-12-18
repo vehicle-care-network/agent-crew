@@ -78,10 +78,12 @@ draft_with() {
   prompt=$(printf 'You are %s. On this mission you work on a draft with Nova, the designer: read .crew/agents/DRAFT.md first, which says what that means and wins over the other two where they differ. Then follow your brief in .crew/agents/%s/%s, and the rules every defined agent works by in .crew/agents/CONTRACT.md.\nMISSION_ID: %s\nAGENT_NAME: %s\nYour document is called "%s".\nThe request is in the environment variable AGENT_TASK; the owner'"'"'s notes on earlier drafts, when there are any, in AGENT_FEEDBACK.\n' \
     "$title" "$who" "$(jq -r .responsibility <<<"$def")" "$MISSION_ID" "$who" "$(jq -r .produces.title <<<"$def")")
   [ -z "$voice" ] || prompt="$prompt"$'\n'"How you write: $voice"
+  back() { cp agent-out/mock.nova.html agent-out/mock.html; warn "$1: the owner gets Nova's draft as she drew it"; }
+  # run_gemini would die without the CLI, ending Nova's run and naming her: the draft goes on without the agent instead.
+  case "$model" in gemini-*) command -v gemini >/dev/null || { back "$title's model is $model, but this sandbox has no gemini CLI"; return 0; } ;; esac
   # Its cost goes to Spend under its own name, and its model and effort are its own.
   AGENT="$who" AGENT_NAME="$who" AGENT_TASK="$NOVA_TASK" AGENT_FEEDBACK="$NOVA_FEEDBACK" CLAUDE_MINUTES=$(jq -r .limits.minutes <<<"$def") \
     run_agent "$doc" "$prompt" "$model" "$(jq -r .limits.turns <<<"$def")" Bash,Read,Write,Edit,Glob,Grep
-  back() { cp agent-out/mock.nova.html agent-out/mock.html; warn "$1: the owner gets Nova's draft as she drew it"; }
   if [ -s agent-out/skip.md ] && [ ! -s agent-out/document.md ]; then
     skip=$(head -c 500 agent-out/skip.md | tr '\n' ' ')
     cp agent-out/mock.nova.html agent-out/mock.html

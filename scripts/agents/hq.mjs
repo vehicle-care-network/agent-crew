@@ -9,7 +9,7 @@
  *   node .crew/scripts/agents/hq.mjs ideas-post <file> <scope>     # sends Radar's ideas
  *   node .crew/scripts/agents/hq.mjs github-token                  # prints a token to push as the HQ App (Bolt, Patch)
  *   node .crew/scripts/agents/hq.mjs qa running|error              # Scout: the run started / broke before results (env PR_NUMBER, HEAD_SHA, RUN_URL; MISSION_ID for a smoke test)
- *   node .crew/scripts/agents/hq.mjs model <agent> [--gemini]       # prints the model chosen for the agent in HQ (empty when none; never fails). Without --gemini, a gemini-* choice is left out: the caller can only start Claude
+ *   node .crew/scripts/agents/hq.mjs model <agent> [--gemini]      # prints the model chosen for the agent in HQ (empty when none; never fails). Without --gemini, a gemini-* choice is left out: the caller can only start Claude
  *   node .crew/scripts/agents/hq.mjs model <agent> --default [--gemini]   # the same, else AGENT_MODEL_<AGENT>, else the repo's .github/agents/models.default.json, else the crew's scripts/run/models.default.json (fails when none)
  *   (the two flags come in either order)
  *   node .crew/scripts/agents/hq.mjs specs-pull                    # Scout in a sandbox: the specs HQ kept from this PR's previous run (env PR_NUMBER) or for this saved smoke test (env SCENARIO_ID), into e2e/scout; prints the count

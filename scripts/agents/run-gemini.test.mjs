@@ -156,6 +156,21 @@ test('a gemini-* model with no gemini CLI ends the run with a reason naming the 
   assert.doesNotMatch(r.stdout, /^exit=/m);
 });
 
+test("a draft agent on a gemini-* model with no gemini CLI leaves Nova's run going with her mock", { skip: skip || (realGemini && 'this machine has a real gemini') }, () => {
+  // draft_with from scripts/run/nova.sh, with `node` answering for the registry and HQ.
+  const def = { title: 'Penny', draft: true, produces: { name: 'copy', title: 'Copy deck' }, character: { voice: '' }, model: 'claude-opus-5-5', responsibility: 'COPY.md', limits: { turns: 10, minutes: 5 } };
+  const before = `NAME=Nova; DRAFT=null; mkdir -p agent-out; echo '<p>mock</p>' > agent-out/mock.html
+node() { case "$2" in get) echo '${JSON.stringify(def)}' ;; model) echo gemini-2.5-pro ;; esac; }
+eval "$(sed -n '/^draft_with() {/,/^}/p' .crew/scripts/run/nova.sh)"`;
+  const r = run(IRIS, { gemini: false, before, call: 'draft_with penny; echo "draft=$DRAFT"' });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.stdout, /::warning::\[Nova\] Penny's model is gemini-2\.5-pro, but this sandbox has no gemini CLI: the owner gets Nova's draft as she drew it/);
+  assert.match(r.stdout, /^draft=null$/m);
+  assert.equal(readFileSync(join(r.repo, 'agent-out/mock.html'), 'utf8'), '<p>mock</p>\n');
+  assert.equal(r.read('claude-argv'), null, 'claude never ran');
+  assert.doesNotMatch(r.stdout, /::error::/);
+});
+
 test('no run script but common.sh and scout.sh calls run_claude: the others go through run_agent', () => {
   const dir = join(here, '../run');
   const callers = readdirSync(dir)
