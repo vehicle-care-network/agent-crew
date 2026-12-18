@@ -165,3 +165,37 @@ test('the harness the run laid out is put back too', () => {
     rmSync(dirname(snap), { recursive: true, force: true });
   }
 });
+
+test("a new helper of the agent's own in the harness, named after its PR, stays for the specs that import it", () => {
+  const root = repo({
+    ...laidOut,
+    'e2e/scout/_support/scout.ts': "export const loginAs = '#email';",
+    'e2e/scout/_support/pr-12-old.ts': 'laid out',
+  });
+  const snap = join(mkdtempSync(join(tmpdir(), 'snap-')), 'pieces');
+  try {
+    run(root, 'snapshot', snap);
+    write(root, 'e2e/scout/_support/pr733-claims.ts', 'export const claimsFor = 1;');
+    write(root, 'e2e/scout/_support/pr-733-seed.ts', 'export const x = 1;');
+    write(root, 'e2e/scout/_support/claims.ts', 'not named after the PR');
+    write(root, 'e2e/scout/_support/pr733-sneaky.spec.ts', 'a spec, not a helper');
+    write(root, 'e2e/scout/_support/pr733/nested.ts', 'not at the top of _support');
+    write(root, 'e2e/scout/_support/pr-12-old.ts', 'edited');
+    write(root, 'e2e/scout/_support/scout.ts', "export const loginAs = '#user';");
+    const out = run(root, 'restore', snap).trim().split('\n').sort();
+    assert.deepEqual(out, [
+      'e2e/scout/_support/claims.ts (added)',
+      'e2e/scout/_support/pr-12-old.ts',
+      'e2e/scout/_support/pr733-sneaky.spec.ts (added)',
+      'e2e/scout/_support/pr733/nested.ts (added)',
+      'e2e/scout/_support/scout.ts',
+    ]);
+    assert.equal(read(root, 'e2e/scout/_support/pr733-claims.ts'), 'export const claimsFor = 1;');
+    assert.equal(read(root, 'e2e/scout/_support/pr-733-seed.ts'), 'export const x = 1;');
+    assert.equal(read(root, 'e2e/scout/_support/pr-12-old.ts'), 'laid out');
+    assert.equal(read(root, 'e2e/scout/_support/scout.ts'), "export const loginAs = '#email';");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+    rmSync(dirname(snap), { recursive: true, force: true });
+  }
+});
