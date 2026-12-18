@@ -60,7 +60,7 @@ git checkout -q "$HEAD_SHA"
 
 crew_render
 heartbeat_start "Reading the PR."
-MODEL=$(pick_model)
+MODEL=$(pick_model --gemini)
 
 # ---- Iris reviews
 # Documents the crew's defined agents left on this mission (a plan from the architect, say): into agent-in/.
@@ -72,7 +72,7 @@ if dry_run; then
   mkdir -p agent-out
   jq -n '{verdict:"approve", summary:"Dry run from the sandbox: nothing was reviewed.", comments:[], impact:{tier:"low", reasons:["dry run"]}}' > agent-out/review.json
 else
-  run_claude review "$PROMPT" "$MODEL" 120 Bash,Read,Glob,Grep,Write
+  run_agent review "$PROMPT" "$MODEL" 120 Bash,Read,Glob,Grep,Write
 fi
 
 # ---- Post the review

@@ -65,7 +65,7 @@ crew_render
 install_deps
 cp -pR "$held/." . && rm -rf "$held"
 heartbeat_start ""
-MODEL=$(pick_model)
+MODEL=$(pick_model --gemini)
 
 # ---- Scout's own flows: the specs Scout wrote for this PR live in HQ, not in the repo, and its comment
 # quotes each error cut short, so Patch could not read the flow that failed. They go to
@@ -91,7 +91,7 @@ if dry_run; then
   echo "Dry run $(date -u +%FT%TZ)" > DRY_RUN.txt
   echo "Dry run: nothing was fixed." > agent-out/summary.md
 else
-  run_claude "$PATCH_REASON" "$PROMPT" "$MODEL" 150 Bash,Read,Write,Edit,Glob,Grep
+  run_agent "$PATCH_REASON" "$PROMPT" "$MODEL" 150 Bash,Read,Write,Edit,Glob,Grep
 fi
 
 # A step only a person can take ends the run here, before anything is committed (common.sh).
