@@ -252,6 +252,9 @@ push for Bolt, Patch and Rocket, who push with it as the HQ App, so the repo's w
 the Claude credential, HQ's address and `RUN_URL` (the mission in HQ). Instead of GitHub's OIDC endpoint,
 HQ points `ACTIONS_ID_TOKEN_REQUEST_URL` at its own `/api/runner/id-token` with a job token, so `hq.mjs`
 and `usage.mjs` run unchanged. `DRY_RUN=1` stops before Claude and before anything is pushed or posted.
+`common.sh` can also start Gemini (`run_gemini`, `gemini -p`, called by no agent yet): the same tools as
+the Claude run, as a policy file that denies every other tool, and the turn cap as a settings file, both
+written outside the checkout before Gemini starts and removed after it.
 
 A repo's settings can live in HQ instead of the repo (`crew.json`, `risk-map.json` and the notes beside
 them): the sandbox lays them into the checkout where it has none and lists them in `.git/info/exclude`, so
