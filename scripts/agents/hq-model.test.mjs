@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { createServer } from 'node:http';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -58,4 +59,79 @@ test("fails on a repo table that is valid JSON but not an object, saying so", ()
     assert.equal(got.status, 1, body);
     assert.match(got.err, /\.github\/agents\/models\.default\.json is not a JSON object of agent → model/, body);
   }
+});
+
+// Runs `hq.mjs model <agent> ...flags` against a fake HQ that answers `model` for every agent. Async: a
+// spawnSync would block the server in this same process.
+async function ask(model, flags = [], { env = {} } = {}) {
+  const server = createServer((req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify(req.url.startsWith('/oidc') ? { value: 't' } : { model }));
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const root = mkdtempSync(join(tmpdir(), 'hq-model-'));
+  const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_MODEL_')));
+  const child = spawn('node', [script, 'model', 'bolt', ...flags], {
+    cwd: root,
+    env: { ...clean, AGENT_HQ_URL: base, ACTIONS_ID_TOKEN_REQUEST_URL: `${base}/oidc?x=1`, ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'job', ...env },
+  });
+  let out = '';
+  let err = '';
+  child.stdout.on('data', (d) => (out += d));
+  child.stderr.on('data', (d) => (err += d));
+  const status = await new Promise((done) => child.on('close', done));
+  server.close();
+  return { status, out, err };
+}
+
+test("keeps HQ's claude-* choice without --gemini, as before", async () => {
+  const got = await ask('claude-opus-5-5', ['--default']);
+  assert.equal(got.out, 'claude-opus-5-5');
+  assert.match(got.err, /Model from Agent HQ for bolt: claude-opus-5-5\n/);
+});
+
+test("keeps HQ's gemini-* choice with --gemini, with or without --default", async () => {
+  for (const model of ['gemini-2.5-pro', 'gemini-3-pro-preview']) {
+    assert.equal((await ask(model, ['--gemini'])).out, model);
+    assert.equal((await ask(model, ['--default', '--gemini'])).out, model);
+  }
+});
+
+test('the two flags come in either order', async () => {
+  const a = await ask('gemini-2.5-pro', ['--gemini', '--default']);
+  const b = await ask('gemini-2.5-pro', ['--default', '--gemini']);
+  assert.deepEqual(a, b);
+  assert.equal(a.out, 'gemini-2.5-pro');
+});
+
+test("leaves out HQ's gemini-* choice without --gemini, says so, and falls back", async () => {
+  const got = await ask('gemini-2.5-pro', ['--default']);
+  assert.equal(got.status, 0);
+  assert.equal(got.out, crewTable.bolt);
+  assert.match(got.err, /Model from Agent HQ for bolt: gemini-2\.5-pro not used, this run can only start Claude; using the fallback model/);
+  assert.equal((await ask('gemini-2.5-pro')).out, '', 'no --default: prints nothing, the caller falls back');
+  assert.equal((await ask('gemini-2.5-pro', ['--default'], { env: { AGENT_MODEL_BOLT: 'claude-haiku-5-5' } })).out, 'claude-haiku-5-5');
+});
+
+test("drops a name that is neither claude-* nor gemini-*, even with --gemini, and says so", async () => {
+  for (const model of ['gpt-5', 'Gemini-2.5-pro', 'gemini-2.5 pro']) {
+    const got = await ask(model, ['--default', '--gemini']);
+    assert.equal(got.out, crewTable.bolt, model);
+    assert.ok(got.err.includes(`for bolt: '${model}' not used, not a claude-* or gemini-* model name; using the fallback model`), got.err);
+  }
+  const without = await ask('gpt-5', ['--default']);
+  assert.match(without.err, /for bolt: 'gpt-5' not used, not a claude-\* model name; using the fallback model/);
+});
+
+test('cuts a long junk name to 60 characters in the log', async () => {
+  const got = await ask('x'.repeat(500), ['--default', '--gemini']);
+  assert.ok(got.err.includes(`'${'x'.repeat(60)}' not used`));
+  assert.ok(!got.err.includes('x'.repeat(61)));
+});
+
+test('says none saved when HQ has no choice', async () => {
+  const got = await ask('', ['--default', '--gemini']);
+  assert.equal(got.out, crewTable.bolt);
+  assert.match(got.err, /Model from Agent HQ for bolt: none saved\n/);
 });

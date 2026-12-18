@@ -37,7 +37,7 @@ crew_render
 [ "$BOLT_MODE" = build ] && [ -z "$BOLT_BRANCH" ] && git checkout -q -b "$BRANCH"
 mkdir -p agent-out
 heartbeat_start ""
-MODEL=$(pick_model)
+MODEL=$(pick_model --gemini)
 
 # ---- Bolt works
 # Documents the crew's defined agents left on this mission (a plan from the architect, say): into agent-in/.
@@ -50,7 +50,7 @@ if dry_run; then
   jq -n '{title:"Dry run from the sandbox", summary:"Nothing was built."}' > agent-out/pr.json
   jq -n '{read:"wrong", why:"Dry run: the canned test fails.", files:["DRY_RUN.txt"], passed:0, failed:1}' > agent-out/check.json
 else
-  run_claude "$BOLT_MODE" "$PROMPT" "$MODEL" 200 Bash,Read,Write,Edit,Glob,Grep
+  run_agent "$BOLT_MODE" "$PROMPT" "$MODEL" 200 Bash,Read,Write,Edit,Glob,Grep
 fi
 
 if [ "$BOLT_MODE" = mock ]; then

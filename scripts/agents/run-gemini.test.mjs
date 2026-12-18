@@ -1,8 +1,9 @@
-// run_gemini in scripts/run/common.sh, run as a run script runs it: common.sh sourced in a temp checkout with
-// this repo's scripts copied into `.crew` (as action.yml lays them), and a fake `gemini` first on PATH that records what it was started with.
+// run_gemini and run_agent in scripts/run/common.sh, run as a run script runs them: common.sh sourced in a
+// temp checkout with this repo's scripts copied into `.crew` (as action.yml lays them), and a fake `gemini`
+// and `claude` first on PATH that record what they were started with.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -30,7 +31,14 @@ echo '{"type":"result","status":"success"}'
 exit "\${FAKE_EXIT:-0}"
 `;
 
-function run(tools, { exit = 0, before = '', turns = '120', link = false } = {}) {
+// Writes its argv (NUL-separated) next to $FAKE_LOG as .claude-argv.
+const FAKE_CLAUDE = `#!/usr/bin/env bash
+printf '%s\\0' "$@" > "$FAKE_LOG.claude-argv"
+echo '{"type":"result","subtype":"success"}'
+`;
+const realGemini = spawnSync('bash', ['-c', 'command -v gemini']).status === 0;
+
+function run(tools, { exit = 0, before = '', turns = '120', link = false, call, gemini = true } = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'run-gemini-')));
   const repo = join(root, 'repo');
   const bin = join(root, 'bin');
@@ -38,11 +46,12 @@ function run(tools, { exit = 0, before = '', turns = '120', link = false } = {})
   mkdirSync(bin);
   if (link) symlinkSync(join(here, '../..'), join(repo, '.crew'));
   else cpSync(join(here, '..'), join(repo, '.crew/scripts'), { recursive: true });
-  writeFileSync(join(bin, 'gemini'), FAKE);
-  chmodSync(join(bin, 'gemini'), 0o755);
+  if (gemini) writeFileSync(join(bin, 'gemini'), FAKE);
+  writeFileSync(join(bin, 'claude'), FAKE_CLAUDE);
+  for (const f of readdirSync(bin)) chmodSync(join(bin, f), 0o755);
   const log = join(root, 'fake');
   const script = `AGENT=iris; . .crew/scripts/run/common.sh; ${before}
-run_gemini review "Review the PR" gemini-test ${turns} "${tools}" --extra arg
+${call ?? `run_gemini review "Review the PR" gemini-test ${turns} "${tools}" --extra arg`}
 echo "exit=$CLAUDE_EXIT"`;
   const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, FAKE_LOG: log, FAKE_EXIT: String(exit), GITHUB_REPOSITORY: 'someone/somewhere', GH_TOKEN: 'none', PARAMS: '{}' };
   delete env.AGENT_HQ_URL;
@@ -108,4 +117,49 @@ test("a Claude run's effort level doesn't reach Gemini's usage line", { skip }, 
   assert.equal(r.status, 0, r.out);
   assert.match(r.stdout, /\[Usage\] iris review:/);
   assert.doesNotMatch(r.stdout, /effort/);
+});
+
+const WEB_EXTRAS = '--disallowedTools "Bash,Task" --strict-mcp-config --tools "Read"'; // scripts/run/custom.sh's web run
+
+test('run_agent starts gemini for a gemini-* model, without the Claude flags, and says it left them out', { skip }, () => {
+  const r = run(IRIS, { call: `run_agent review "Review the PR" gemini-test 120 "${IRIS}" ${WEB_EXTRAS}` });
+  assert.equal(r.status, 0, r.out);
+  assert.equal(r.read('claude-argv'), null, 'claude never ran');
+  const argv = r.read('argv').split('\0').slice(0, -1);
+  assert.deepEqual(argv, ['-p', 'Review the PR', '--model', 'gemini-test', '--policy', r.read('path'), '--output-format', 'stream-json']);
+  assert.match(r.stdout, /\[Iris\] Leaving out --disallowedTools, --strict-mcp-config, --tools for Gemini: they are Claude flags, and Gemini's policy file already limits the tools\n\[Iris\] Gemini: gemini-test/);
+});
+
+test('run_agent says nothing about Claude flags when there are none', { skip }, () => {
+  const r = run(IRIS, { call: `run_agent review "Review the PR" gemini-test 120 "${IRIS}"` });
+  assert.equal(r.status, 0, r.out);
+  assert.doesNotMatch(r.stdout, /Leaving out/);
+  assert.match(r.stdout, /\[Iris\] Gemini: gemini-test/);
+});
+
+test('run_agent starts claude with every argument for any other model', { skip }, () => {
+  const r = run(IRIS, { call: `run_agent review "Review the PR" claude-opus-5-5 120 "${IRIS}" ${WEB_EXTRAS}` });
+  assert.equal(r.status, 0, r.out);
+  assert.equal(r.read('argv'), null, 'gemini never ran');
+  const argv = r.read('claude-argv').split('\0').slice(0, -1);
+  assert.deepEqual(argv.slice(0, 4), ['-p', 'Review the PR', '--model', 'claude-opus-5-5']);
+  assert.deepEqual(argv.slice(-5), ['--disallowedTools', 'Bash,Task', '--strict-mcp-config', '--tools', 'Read']);
+  assert.match(r.stdout, /\[Iris\] Claude: claude-opus-5-5/);
+  assert.match(r.stdout, /^exit=0$/m);
+});
+
+test('a gemini-* model with no gemini CLI ends the run with a reason naming the model', { skip: skip || (realGemini && 'this machine has a real gemini') }, () => {
+  const r = run(IRIS, { gemini: false, call: `run_agent review "Review the PR" gemini-2.5-pro 120 "${IRIS}"` });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.stdout, /::error::\[Iris\] Iris's model is gemini-2\.5-pro, but this sandbox has no gemini CLI\. Choose a Claude model for Iris in the Models card in HQ's Spend view, or add the gemini CLI to the sandbox\./);
+  assert.equal(r.read('claude-argv'), null, 'claude never ran');
+  assert.doesNotMatch(r.stdout, /^exit=/m);
+});
+
+test('no run script but common.sh and scout.sh calls run_claude: the others go through run_agent', () => {
+  const dir = join(here, '../run');
+  const callers = readdirSync(dir)
+    .filter((f) => f.endsWith('.sh') && f !== 'common.sh' && f !== 'scout.sh')
+    .filter((f) => readFileSync(join(dir, f), 'utf8').split('\n').some((line) => /\brun_claude\b/.test(line.replace(/#.*/, ''))));
+  assert.deepEqual(callers, []);
 });

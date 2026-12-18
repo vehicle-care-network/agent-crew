@@ -31,7 +31,7 @@ crew_render
 install_deps
 mkdir -p agent-out
 heartbeat_start ""
-MODEL=$(pick_model)
+MODEL=$(pick_model --gemini)
 
 # ---- Nova designs
 PROMPT=$(printf 'Follow the brief in .crew/briefs/NOVA.md.\nMISSION_ID: %s\nNOVA_PR_NUMBER: %s\nThe task, feedback and mock link are in the environment variables NOVA_TASK, NOVA_FEEDBACK and NOVA_MOCK_URL.\n' "$MISSION_ID" "$NOVA_PR_NUMBER")
@@ -40,7 +40,7 @@ if dry_run; then
   echo '<!doctype html><title>Dry run</title><h1>Dry run from the sandbox</h1>' > agent-out/mock.html
   echo "Dry run: nothing was designed." > agent-out/notes.md
 else
-  run_claude mock "$PROMPT" "$MODEL" 60 Bash,Read,Write,Edit,Glob,Grep
+  run_agent mock "$PROMPT" "$MODEL" 60 Bash,Read,Write,Edit,Glob,Grep
 fi
 
 # ---- Send the mock to HQ
@@ -72,7 +72,7 @@ draft_with() {
   rm -f agent-out/document.md agent-out/summary.md agent-out/choices.json agent-out/skip.md agent-out/decisions.json agent-out/page.html
   say "$title is going over the draft"
   hq_status "$title is going over the draft."
-  model=$(node "$HQ_MJS" model "$who" 2>/dev/null || true)
+  model=$(node "$HQ_MJS" model "$who" --gemini 2>/dev/null || true)
   env_model="AGENT_MODEL_$(tr '[:lower:]' '[:upper:]' <<<"$who")"
   model="${model:-${!env_model:-$(jq -r .model <<<"$def")}}"
   prompt=$(printf 'You are %s. On this mission you work on a draft with Nova, the designer: read .crew/agents/DRAFT.md first, which says what that means and wins over the other two where they differ. Then follow your brief in .crew/agents/%s/%s, and the rules every defined agent works by in .crew/agents/CONTRACT.md.\nMISSION_ID: %s\nAGENT_NAME: %s\nYour document is called "%s".\nThe request is in the environment variable AGENT_TASK; the owner'"'"'s notes on earlier drafts, when there are any, in AGENT_FEEDBACK.\n' \
@@ -80,7 +80,7 @@ draft_with() {
   [ -z "$voice" ] || prompt="$prompt"$'\n'"How you write: $voice"
   # Its cost goes to Spend under its own name, and its model and effort are its own.
   AGENT="$who" AGENT_NAME="$who" AGENT_TASK="$NOVA_TASK" AGENT_FEEDBACK="$NOVA_FEEDBACK" CLAUDE_MINUTES=$(jq -r .limits.minutes <<<"$def") \
-    run_claude "$doc" "$prompt" "$model" "$(jq -r .limits.turns <<<"$def")" Bash,Read,Write,Edit,Glob,Grep
+    run_agent "$doc" "$prompt" "$model" "$(jq -r .limits.turns <<<"$def")" Bash,Read,Write,Edit,Glob,Grep
   back() { cp agent-out/mock.nova.html agent-out/mock.html; warn "$1: the owner gets Nova's draft as she drew it"; }
   if [ -s agent-out/skip.md ] && [ ! -s agent-out/document.md ]; then
     skip=$(head -c 500 agent-out/skip.md | tr '\n' ' ')
