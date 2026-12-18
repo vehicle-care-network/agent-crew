@@ -25,8 +25,9 @@
 #   DRY_RUN=1                      stop before Claude and before anything is pushed or posted
 #
 # Differences from the workflows: HQ asked for the run, so an event-driven skip only applies when PARAMS
-# names the event (Iris on `pull_request`); Claude runs as `claude -p`; a push uses GH_TOKEN itself (it is
-# the HQ App's token, so workflows run on the push, as with the token HQ mints for Actions runs).
+# names the event (Iris on `pull_request`); Claude runs as `claude -p` (run_gemini starts `gemini -p` the
+# same way, with a policy file for the tools); a push uses GH_TOKEN itself (it is the HQ App's token, so
+# workflows run on the push, as with the token HQ mints for Actions runs).
 set -euo pipefail
 
 : "${AGENT:?AGENT must be set before sourcing common.sh}"
@@ -287,6 +288,42 @@ run_claude() {
   node .crew/scripts/agents/usage.mjs agent-out/execution.json "$AGENT" "$task" "$MISSION_ID" "${PR_NUMBER:-}" || true
   if [ -n "${CLAUDE_MINUTES:-}" ] && [ "$CLAUDE_EXIT" -eq 124 ]; then warn "Claude was stopped after $CLAUDE_MINUTES minutes"
   elif [ "$CLAUDE_EXIT" -ne 0 ]; then warn "Claude exited $CLAUDE_EXIT"; fi
+  return 0
+}
+# Runs Gemini the way run_claude runs Claude, with the same arguments, files, CLAUDE_EXIT and timeout. What
+# limits it is written to a temp dir outside the checkout, so the agent can't edit it mid-run: the policy
+# (gemini-policy.mjs: the same tools allowed, every other denied; Gemini loads a --policy file only when its
+# name ends in .toml) and a system settings file with the turn cap (Gemini has no flag for it). Gemini takes
+# no effort level. stdin is closed: headless Gemini would add whatever it reads there to the prompt.
+#   run_gemini <task-for-spend> <prompt> <model> <max-turns> <claude-tools> [more gemini args...]
+# Never fails the script on Gemini's exit; dies when the policy or the turn cap can't be written.
+run_gemini() {
+  local task="$1" prompt="$2" model="$3" turns="$4" tools="$5"
+  shift 5
+  local conf err
+  conf=$(mktemp -d)
+  # A script that exits 0 without writing (run through a symlink, its main never runs) fails closed too.
+  if ! err=$(node .crew/scripts/agents/gemini-policy.mjs "$tools" "$conf/policy.toml" 2>&1) || [ ! -s "$conf/policy.toml" ]; then
+    rm -rf "$conf"
+    FAIL_REASON="$NAME can't run on Gemini: ${err:-no policy was written}"
+    die "$FAIL_REASON"
+  fi
+  if ! jq -n --argjson t "$turns" '{model:{maxSessionTurns:$t}}' > "$conf/settings.json" 2>/dev/null; then
+    rm -rf "$conf"
+    die "Bad turn limit '$turns'"
+  fi
+  export AGENT_RUN_EFFORT=""
+  mkdir -p agent-out
+  say "Gemini: $model, up to $turns turns${CLAUDE_MINUTES:+ and $CLAUDE_MINUTES minutes}"
+  set +e
+  GEMINI_CLI_SYSTEM_SETTINGS_PATH="$conf/settings.json" ${CLAUDE_MINUTES:+timeout -k 30s ${CLAUDE_MINUTES}m} gemini -p "$prompt" --model "$model" --policy "$conf/policy.toml" --output-format stream-json "$@" < /dev/null > agent-out/claude.ndjson
+  CLAUDE_EXIT=$?
+  set -e
+  rm -rf "$conf"
+  jq -s '.' agent-out/claude.ndjson > agent-out/execution.json 2>/dev/null || echo '[]' > agent-out/execution.json
+  node .crew/scripts/agents/usage.mjs agent-out/execution.json "$AGENT" "$task" "$MISSION_ID" "${PR_NUMBER:-}" || true
+  if [ -n "${CLAUDE_MINUTES:-}" ] && [ "$CLAUDE_EXIT" -eq 124 ]; then warn "Gemini was stopped after $CLAUDE_MINUTES minutes"
+  elif [ "$CLAUDE_EXIT" -ne 0 ]; then warn "Gemini exited $CLAUDE_EXIT"; fi
   return 0
 }
 dry_run() { [ "${DRY_RUN:-}" = "1" ]; }
