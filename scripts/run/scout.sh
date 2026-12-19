@@ -283,6 +283,21 @@ reset_emulators() {
   ) || warn "Couldn't empty the emulators; the recorded run starts from what the agent left, with the seeds run again over it"
 }
 
+# The first spec Playwright can't load, as `<file>:<line>: <error>` (results.mjs `specLoadError`), or nothing.
+# Listed the way record.sh runs them (its config, grep and Scout's .env.local), with only the JSON reporter
+# so the run's results are left alone. A list that can't be read counts as loading: record.sh says why.
+spec_load_error() {
+  local list="$SCOUT_OUT/list.json" args=(test -c .crew/playwright.scout.config.ts --list --reporter=json)
+  [ -z "$SCOUT_ONLY_GREP" ] || args+=(--grep "$SCOUT_ONLY_GREP")
+  rm -f "$list"
+  (
+    if grep -q '^# scout-env' .env.local 2>/dev/null; then set -a; . ./.env.local; set +a; fi
+    PLAYWRIGHT_JSON_OUTPUT_NAME="$PWD/$list" npx playwright "${args[@]}"
+  ) >/dev/null 2>&1 || true
+  node -e 'import("./.crew/scripts/scout/results.mjs").then((m) => { let r = null; try { r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); } catch {} process.stdout.write(m.specLoadError(r)); })' "$list"
+  rm -f "$list"
+}
+
 # ---- Scout explores, seeds and writes specs
 SCOUT_AGENT_OUTCOME=skipped
 if [ "$AGENT_RUNS" = true ] && [ "$BUILD_OK" = true ]; then
@@ -318,8 +333,23 @@ EOF
     run_claude "$TASK" "$PROMPT" "$MODEL" "$TURNS" "Bash,Read,Write,Edit,Glob,Grep,mcp__playwright" --mcp-config .crew/scout/mcp.json
     SCOUT_AGENT_OUTCOME=$( [ "$CLAUDE_EXIT" -eq 0 ] && echo success || echo failure)
     PUT_BACK=$(bash .crew/scripts/scout/pieces.sh restore "$PIECES")
-    rm -rf "$(dirname "$PIECES")"
     [ -z "$PUT_BACK" ] || warn "Scout's agent changed Scout's own pieces; the recorded run uses them as they were laid out: $(tr '\n' ';' <<<"$PUT_BACK")"
+    # A spec that can't load (an apostrophe in a single-quoted title, say) leaves the recorded run with no
+    # results at all, and record.sh can't fix it. The agent gets one short try at its own spec first; if it
+    # still doesn't load, record.sh reports the loader's message as before.
+    LOAD_ERROR=$(spec_load_error)
+    if [ -n "$LOAD_ERROR" ]; then
+      warn "A spec doesn't load, so the recorded run would have no results: $LOAD_ERROR. Asking Scout's agent to fix it"
+      run_claude "$TASK" "One of the Playwright specs under e2e/scout/ doesn't load, so none of the flows can run. Playwright's error:
+$LOAD_ERROR
+
+Fix only that file's syntax (a title with an apostrophe goes in double quotes or a template literal), changing nothing else in it and no other file. Then check that every spec loads: npx playwright test -c .crew/playwright.scout.config.ts --list" "$MODEL" 15 "Bash,Read,Edit,Grep"
+      PUT_BACK=$(bash .crew/scripts/scout/pieces.sh restore "$PIECES")
+      [ -z "$PUT_BACK" ] || warn "Scout's agent changed Scout's own pieces while fixing the spec; they were put back: $(tr '\n' ';' <<<"$PUT_BACK")"
+      LOAD_ERROR=$(spec_load_error)
+      if [ -n "$LOAD_ERROR" ]; then warn "The spec still doesn't load: $LOAD_ERROR"; else say "Every spec loads now"; fi
+    fi
+    rm -rf "$(dirname "$PIECES")"
   fi
 fi
 export SCOUT_AGENT_OUTCOME
