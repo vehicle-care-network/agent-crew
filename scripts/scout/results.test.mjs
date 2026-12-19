@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { brokenRun, coversPr, loadTests, markInPr, scopeOf, statusOf, unreachable } from './results.mjs';
+import { brokenRun, coversPr, specLoadError, loadTests, markInPr, scopeOf, statusOf, unreachable } from './results.mjs';
 
 const rows = [{ file: 'core/pending-orders.spec.ts' }, { file: 'core/smoke.spec.ts' }, { file: 'pr-12-dates.spec.ts' }, { file: 'features/orders/edit.spec.ts' }];
 
@@ -94,6 +94,20 @@ test('a killed Playwright says it was killed, and that SIGKILL is most often mem
 test('a spec that fails to load is named with Playwright\'s own error', () => {
   const report = { suites: [], errors: [{ message: '\u001b[31mError: Cannot find module \'../seed/pr-406\'\u001b[39m\nRequire stack: ...', location: { file: '/repo/e2e/scout/pr-406-one-row.spec.ts', line: 3 } }] };
   assert.equal(brokenRun({ report, exitCode: 1 }), "Playwright couldn't load the flows (/repo/e2e/scout/pr-406-one-row.spec.ts:3): Error: Cannot find module '../seed/pr-406'");
+});
+
+test('specLoadError names the spec that failed to load, even beside specs that listed', () => {
+  const report = {
+    suites: ran.suites,
+    errors: [{ message: '\u001b[31mSyntaxError: /repo/e2e/scout/pr-676-x.spec.ts: Unexpected token, expected "," (55:27)\u001b[39m\n\n> 55 |   test(\'a member can\'t\', ...', location: { file: '/repo/e2e/scout/pr-676-x.spec.ts', line: 55, column: 27 } }],
+  };
+  assert.equal(specLoadError(report), '/repo/e2e/scout/pr-676-x.spec.ts:55: SyntaxError: /repo/e2e/scout/pr-676-x.spec.ts: Unexpected token, expected "," (55:27)');
+});
+
+test('specLoadError is empty when every spec loads, or the error is not a spec\'s (no tests found)', () => {
+  assert.equal(specLoadError(ran), '');
+  assert.equal(specLoadError(null), '');
+  assert.equal(specLoadError({ suites: [], errors: [{ message: 'Error: No tests found', location: null }] }), '');
 });
 
 test('with no results and no report error, the reason comes from what Playwright printed', () => {
