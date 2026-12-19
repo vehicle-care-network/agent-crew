@@ -203,6 +203,10 @@ right and only its verdict is out of date. Change no spec or seed; just run the 
   fills its column, as above; and when `ADJUSTMENTS` names a core flow, rewrite that spec and its seed as
   asked. If a core spec looks wrong otherwise, leave it and say so in `summary.md` on its own line:
   `Core spec looks wrong: <path> — <why>`.
+- Before you finish, run `npx playwright test -c .crew/playwright.scout.config.ts --list` and fix any spec
+  of yours that doesn't load: one that can't load leaves the recorded run with no results at all. Write a
+  title with an apostrophe in double quotes or a template literal (`"a member can't see it"`), never in
+  single quotes.
 - Do not commit, push, or comment on the PR. The workflow posts your summary with the test results.
 - Do not try to reach any URL other than `$SCOUT_BASE_URL`, the local emulators and the local fakes.
 - If the app does not start or the base smoke tests fail, stop and say so in `summary.md`. Results
