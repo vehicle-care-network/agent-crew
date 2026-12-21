@@ -100,7 +100,7 @@ fi
 fetch_in "$(param previous_url)" previous.md "its earlier $DOC"
 heartbeat_start ""
 # The model: your choice for this agent in HQ, else AGENT_MODEL_<NAME>, else the definition's.
-MODEL=$(node "$HQ_MJS" model "$AGENT" 2>/dev/null || true)
+MODEL=$(node "$HQ_MJS" model "$AGENT" --gemini 2>/dev/null || true)
 env_model="AGENT_MODEL_$(tr '[:lower:]' '[:upper:]' <<<"$AGENT")"
 MODEL="${MODEL:-${!env_model:-$(def .model)}}"
 
@@ -129,10 +129,10 @@ elif [ -n "$WEB" ]; then
   # with a broken pipe, and the run would go on without the list.
   claude_help=$(claude --help 2>/dev/null || true)
   if grep -q -- '--tools' <<<"$claude_help"; then only=(--tools "$WEB_TOOLS"); fi
-  CLAUDE_MINUTES=$(def .limits.minutes) run_claude "$DOC" "$PROMPT" "$MODEL" "$(def .limits.turns)" "$WEB_TOOLS" \
+  CLAUDE_MINUTES=$(def .limits.minutes) run_agent "$DOC" "$PROMPT" "$MODEL" "$(def .limits.turns)" "$WEB_TOOLS" \
     --disallowedTools "Bash,BashOutput,KillShell,KillBash,Task,Agent,NotebookEdit,Skill,Workflow,RemoteTrigger,SendMessage,CronCreate,CronDelete" --strict-mcp-config ${only[@]+"${only[@]}"}
 else
-  CLAUDE_MINUTES=$(def .limits.minutes) run_claude "$DOC" "$PROMPT" "$MODEL" "$(def .limits.turns)" Bash,Read,Write,Edit,Glob,Grep
+  CLAUDE_MINUTES=$(def .limits.minutes) run_agent "$DOC" "$PROMPT" "$MODEL" "$(def .limits.turns)" Bash,Read,Write,Edit,Glob,Grep
 fi
 
 # ---- Send the result to HQ

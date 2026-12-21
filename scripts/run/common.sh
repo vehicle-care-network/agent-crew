@@ -25,9 +25,10 @@
 #   DRY_RUN=1                      stop before Claude and before anything is pushed or posted
 #
 # Differences from the workflows: HQ asked for the run, so an event-driven skip only applies when PARAMS
-# names the event (Iris on `pull_request`); Claude runs as `claude -p` (run_gemini starts `gemini -p` the
-# same way, with a policy file for the tools); a push uses GH_TOKEN itself (it is the HQ App's token, so
-# workflows run on the push, as with the token HQ mints for Actions runs).
+# names the event (Iris on `pull_request`); the agent runs as `claude -p`, or as `gemini -p` with a policy
+# file for the tools when its model is a gemini-* one (run_agent picks by the model's name); a push uses
+# GH_TOKEN itself (it is the HQ App's token, so workflows run on the push, as with the token HQ mints for
+# Actions runs).
 set -euo pipefail
 
 : "${AGENT:?AGENT must be set before sourcing common.sh}"
@@ -252,9 +253,12 @@ upstream_note() {
 # The model you picked for this agent in HQ, else AGENT_MODEL_<AGENT>, else the crew's default for it in
 # scripts/run/models.default.json (the one place the crew's defaults live); `hq.mjs model --default` walks
 # that order, as the workflows can too, and fails for an agent missing from the table.
+#   pick_model [--gemini]
+# --gemini keeps HQ's gemini-* choice: the run starts its CLI with run_agent. Scout calls it without the flag
+# because it can only start Claude (Playwright MCP), so a Gemini choice from HQ falls back there.
 pick_model() {
   local chosen
-  chosen=$(node "$HQ_MJS" model "$AGENT" --default) || die "No default model for $AGENT (see the error above)" >&2
+  chosen=$(node "$HQ_MJS" model "$AGENT" --default "$@") || die "No default model for $AGENT (see the error above)" >&2
   echo "$chosen"
 }
 # The effort level set for this agent (AGENT_EFFORT_<AGENT>), else empty: Claude uses its own default.
@@ -301,6 +305,10 @@ run_gemini() {
   local task="$1" prompt="$2" model="$3" turns="$4" tools="$5"
   shift 5
   local conf err
+  if ! command -v gemini >/dev/null; then
+    FAIL_REASON="$NAME's model is $model, but this sandbox has no gemini CLI. Choose a Claude model for $NAME in the Models card in HQ's Spend view, or add the gemini CLI to the sandbox."
+    die "$FAIL_REASON"
+  fi
   conf=$(mktemp -d)
   # A script that exits 0 without writing (run through a symlink, its main never runs) fails closed too.
   if ! err=$(node .crew/scripts/agents/gemini-policy.mjs "$tools" "$conf/policy.toml" 2>&1) || [ ! -s "$conf/policy.toml" ]; then
@@ -325,6 +333,24 @@ run_gemini() {
   if [ -n "${CLAUDE_MINUTES:-}" ] && [ "$CLAUDE_EXIT" -eq 124 ]; then warn "Gemini was stopped after $CLAUDE_MINUTES minutes"
   elif [ "$CLAUDE_EXIT" -ne 0 ]; then warn "Gemini exited $CLAUDE_EXIT"; fi
   return 0
+}
+# Runs the agent on the CLI its model needs: run_gemini for a gemini-* model, run_claude for any other. The
+# run scripts call this, not run_claude (Scout excepted: it can only start Claude). More arguments are
+# Claude flags and reach Claude only: for Gemini they are left out, and the policy file limits the tools.
+#   run_agent <task-for-spend> <prompt> <model> <max-turns> <allowed-tools> [more claude args...]
+# Never fails the script on the CLI's exit; CLAUDE_EXIT holds it, as with run_claude.
+run_agent() {
+  case "$3" in
+    gemini-*)
+      local dropped="" a
+      for a in "${@:6}"; do
+        case "$a" in --*) dropped="${dropped:+$dropped, }$a" ;; esac
+      done
+      [ -z "$dropped" ] || say "Leaving out $dropped for Gemini: they are Claude flags, and Gemini's policy file already limits the tools"
+      run_gemini "$1" "$2" "$3" "$4" "$5"
+      ;;
+    *) run_claude "$@" ;;
+  esac
 }
 dry_run() { [ "${DRY_RUN:-}" = "1" ]; }
 

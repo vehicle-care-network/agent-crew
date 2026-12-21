@@ -40,7 +40,7 @@ if [ "$MODE" = label ]; then
   exit 0
 fi
 
-MODEL=$(pick_model)
+MODEL=$(pick_model --gemini)
 RADAR_TASK=$(param task)
 export RADAR_MODE="$MODE" RADAR_TASK
 
@@ -62,7 +62,7 @@ The service is in the environment variable RADAR_SERVICE; what the owner added, 
   if dry_run; then
     jq -n --arg n "$(tr '[:upper:]' '[:lower:]' <<<"$RADAR_SERVICE" | tr -c 'a-z0-9\n' '-')" '{name:$n,routes:[]}' > radar-out/fake.json
   else
-    run_claude fake "$PROMPT" "$MODEL" 120 Bash,Read,Glob,Grep,Write,WebFetch
+    run_agent fake "$PROMPT" "$MODEL" 120 Bash,Read,Glob,Grep,Write,WebFetch
   fi
   test -s radar-out/fake.json || { FAIL_REASON="Radar didn't write a definition (radar-out/fake.json). See $RUN_URL"; die "$FAIL_REASON"; }
   if ! node .crew/scripts/scout/fakes.mjs check radar-out/fake.json 2> radar-out/fake-problems.txt; then
@@ -113,7 +113,7 @@ Fixes already under way are listed in radar-out/known.txt."
   if dry_run; then
     jq -n '{where:"retry",cause:"DRY_RUN",evidence:[],fix:""}' > radar-out/diagnosis.json
   else
-    run_claude diagnose "$PROMPT" "$MODEL" 80 Bash,Read,Glob,Grep,Write,WebFetch
+    run_agent diagnose "$PROMPT" "$MODEL" 80 Bash,Read,Glob,Grep,Write,WebFetch
   fi
   test -s radar-out/diagnosis.json || { FAIL_REASON="Radar didn't write a diagnosis (radar-out/diagnosis.json). See $RUN_URL"; die "$FAIL_REASON"; }
   jq -e '(.where | IN("code","test","pr","repo","crew","hq","wait","moot","person","retry")) and (.cause | type == "string" and length > 0) and (.where != "pr" or ((.body // "") | type == "string" and length > 0)) and (.where != "wait" or ((.waitsOn.pr? // null) | type == "number"))' radar-out/diagnosis.json >/dev/null \
@@ -131,7 +131,7 @@ if [ "$MODE" = triage ]; then
   [ -n "$MISSION_ID" ] || die "triage needs mission_id"
   PROMPT='Follow the brief in .crew/briefs/RADAR.md. RADAR_MODE: triage.
 The task is in the environment variable RADAR_TASK.'
-  if dry_run; then jq -n '{tier:"low",reasons:["dry run"]}' > radar-out/impact.json; else run_claude triage "$PROMPT" "$MODEL" 40 Bash,Read,Glob,Grep,Write; fi
+  if dry_run; then jq -n '{tier:"low",reasons:["dry run"]}' > radar-out/impact.json; else run_agent triage "$PROMPT" "$MODEL" 40 Bash,Read,Glob,Grep,Write; fi
   test -s radar-out/impact.json || die "Radar didn't write radar-out/impact.json"
   # `skip`: the steps before the build Radar found nothing to do on (Nova's mock, a defined agent). HQ
   # starts none of them until this report; one that doesn't know the field ignores it.
@@ -147,7 +147,7 @@ if [ "$MODE" = study ]; then
   install_deps
   heartbeat_start "Reading the question and the code"
   PROMPT=$(printf 'Follow the brief in .crew/briefs/RADAR.md. RADAR_MODE: study.\nMISSION_ID: %s\nThe question is in the environment variable RADAR_TASK; a report to read first, when there is one, is linked in RADAR_REPORT_URL.\n' "$MISSION_ID")
-  if dry_run; then printf '# Dry run\n\nNothing was studied.\n' > radar-out/report.md; echo '[]' > radar-out/findings.json; else run_claude study "$PROMPT" "$MODEL" 150 Bash,Read,Glob,Grep,Write,WebFetch; fi
+  if dry_run; then printf '# Dry run\n\nNothing was studied.\n' > radar-out/report.md; echo '[]' > radar-out/findings.json; else run_agent study "$PROMPT" "$MODEL" 150 Bash,Read,Glob,Grep,Write,WebFetch; fi
   test -s radar-out/report.md || die "Radar didn't write radar-out/report.md"
   test -s radar-out/findings.json || echo '[]' > radar-out/findings.json
   jq -e 'type == "array"' radar-out/findings.json >/dev/null || die "radar-out/findings.json is not a list"
@@ -171,7 +171,7 @@ node .crew/scripts/agents/dep-facts.mjs > radar-out/facts.json
 node "$HQ_MJS" ideas-known > radar-out/known.json
 jq '{majors: (.majors | length), vulnerabilities: (.vulnerabilities | length)}' radar-out/facts.json
 PROMPT="Follow the brief in .crew/briefs/RADAR.md. RADAR_MODE: audit. RADAR_SCOPE: $SCOPE."
-if dry_run; then echo '[]' > radar-out/ideas.json; else run_claude audit "$PROMPT" "$MODEL" 150 Bash,Read,Glob,Grep,Write,WebFetch; fi
+if dry_run; then echo '[]' > radar-out/ideas.json; else run_agent audit "$PROMPT" "$MODEL" 150 Bash,Read,Glob,Grep,Write,WebFetch; fi
 test -s radar-out/ideas.json || echo '[]' > radar-out/ideas.json
 if dry_run; then say "DRY_RUN: would send $(jq length radar-out/ideas.json) ideas"; exit 0; fi
 node "$HQ_MJS" ideas-post radar-out/ideas.json "$SCOPE"

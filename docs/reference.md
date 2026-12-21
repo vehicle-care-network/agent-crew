@@ -252,7 +252,8 @@ push for Bolt, Patch and Rocket, who push with it as the HQ App, so the repo's w
 the Claude credential, HQ's address and `RUN_URL` (the mission in HQ). Instead of GitHub's OIDC endpoint,
 HQ points `ACTIONS_ID_TOKEN_REQUEST_URL` at its own `/api/runner/id-token` with a job token, so `hq.mjs`
 and `usage.mjs` run unchanged. `DRY_RUN=1` stops before Claude and before anything is pushed or posted.
-`common.sh` can also start Gemini (`run_gemini`, `gemini -p`, called by no agent yet): the same tools as
+`common.sh` starts Gemini (`run_gemini`, `gemini -p`) in place of Claude when the agent's model is a
+`gemini-*` one (see [Models](#models)): the same tools as
 the Claude run, as a policy file that denies every other tool, and the turn cap as a settings file, both
 written outside the checkout before Gemini starts and removed after it.
 
@@ -461,7 +462,7 @@ it has since 1.12.
 
 ## Models
 
-With Agent HQ, right before each Claude step the workflow asks HQ which model you chose for that agent (`hq.mjs model
+With Agent HQ, right before each agent step the workflow asks HQ which model you chose for that agent (`hq.mjs model
 <agent>`, the **Models** card in HQ's Spend view) and uses it; with no choice saved, or HQ unreachable, the
 repo variable `AGENT_MODEL_<AGENT>` applies, then the workflow's default. Off GitHub Actions
 (`scripts/run/<agent>.sh`), the last fallback is the agent's entry in the repo's own
@@ -474,9 +475,18 @@ missing from both tables, or when the repo's file is not a valid JSON object; th
 its own default. A change in HQ reaches the next
 run of every agent in every repo. Without an HQ, the variable is how you choose.
 
+The model's name decides which CLI runs it. On HQ's sandbox runs (Bolt, Iris, Nova, Patch, Radar, Rocket
+and defined agents), a `gemini-*` model starts `gemini -p` and any other starts `claude -p`; they ask HQ
+with `hq.mjs model <agent> --gemini`, which keeps a Gemini choice. Scout and the GitHub Actions workflows
+can only start Claude, so they ask without `--gemini`: HQ's Gemini choice is left out, the log says so
+(`Model from Agent HQ for scout: gemini-2.5-pro not used, …`), and they use their fallback model. A
+`gemini-*` set in `AGENT_MODEL_<AGENT>` or a table is not checked this way: it reaches those Claude-only
+runs as written, and Claude fails on it. A Gemini run needs the `gemini` CLI and its credential in the
+sandbox; without the CLI the run stops and says so.
+
 On HQ's sandbox runs, `AGENT_EFFORT_<AGENT>` (`low`, `medium`, `high`, `xhigh` or `max`) sets the agent's
 effort level (`claude --effort`); unset, Claude uses its own default. The usage sent to HQ carries it as
-`effort` when set.
+`effort` when set. A Gemini run takes no effort level and ignores it.
 
 ## Releasing the crew
 
