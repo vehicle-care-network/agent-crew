@@ -1,0 +1,79 @@
+[
+  {
+    "type": "init",
+    "timestamp": "2026-12-23T19:09:38.413Z",
+    "session_id": "9b030fd0-08f3-4628-a198-ba3efaead27f",
+    "model": "auto"
+  },
+  {
+    "type": "message",
+    "timestamp": "2026-12-23T19:09:38.414Z",
+    "role": "user",
+    "content": "List three Persian rice dishes"
+  },
+  {
+    "type": "message",
+    "timestamp": "2026-12-23T19:09:45.012Z",
+    "role": "assistant",
+    "content": "1. **Baghali Polo** – Fragrant basmati rice layered",
+    "delta": true
+  },
+  {
+    "type": "message",
+    "timestamp": "2026-12-23T19:09:45.215Z",
+    "role": "assistant",
+    "content": " with dill and fava beans, traditionally served with tender lamb shank.\n2. **Tahchin** – A baked,",
+    "delta": true
+  },
+  {
+    "type": "message",
+    "timestamp": "2026-12-23T19:09:45.458Z",
+    "role": "assistant",
+    "content": " savory saffron rice cake mixed with yogurt and egg yolks, featuring a thick, crispy *tahdig* crust and layered with",
+    "delta": true
+  },
+  {
+    "type": "message",
+    "timestamp": "2026-12-23T19:09:45.646Z",
+    "role": "assistant",
+    "content": " spiced chicken.\n3. **Zereshk Polo** – Fluffy basmati rice infused with saffron and studded with tart, sauté",
+    "delta": true
+  },
+  {
+    "type": "message",
+    "timestamp": "2026-12-23T19:09:45.759Z",
+    "role": "assistant",
+    "content": "ed barberries (zereshk), commonly paired with braised chicken.",
+    "delta": true
+  },
+  {
+    "type": "result",
+    "timestamp": "2026-12-23T19:09:45.774Z",
+    "status": "success",
+    "stats": {
+      "total_tokens": 14101,
+      "input_tokens": 13407,
+      "output_tokens": 140,
+      "cached": 0,
+      "input": 13407,
+      "duration_ms": 7362,
+      "tool_calls": 0,
+      "models": {
+        "gemini-3.5-flash-lite": {
+          "total_tokens": 2772,
+          "input_tokens": 2470,
+          "output_tokens": 33,
+          "cached": 0,
+          "input": 2470
+        },
+        "gemini-3.8-flash": {
+          "total_tokens": 11329,
+          "input_tokens": 10937,
+          "output_tokens": 107,
+          "cached": 0,
+          "input": 10937
+        }
+      }
+    }
+  }
+]
