@@ -61,7 +61,7 @@ if dry_run; then say "DRY_RUN: would upload agent-out/mock.html ($(wc -c < agent
 # the owner still gets Nova's mock as she drew it, and the agent takes its usual turn before the build.
 DRAFT='null'
 draft_with() {
-  local who="$1" def title doc voice model env_model prompt size was skip choices pathname summary
+  local who="$1" def title doc voice model env_model prompt size was skip choices pathname summary why
   [[ "$who" =~ ^[a-z][a-z0-9]{1,19}$ ]] || { warn "The request names '$who' to work on the draft, which is no agent's name"; return 0; }
   if ! def=$(node .crew/scripts/agents/registry.mjs get "$who" .crew/agents 2>/dev/null); then warn "No agent named $who is defined in the crew: the draft goes on without it"; return 0; fi
   title=$(jq -r .title <<<"$def")
@@ -79,8 +79,8 @@ draft_with() {
     "$title" "$who" "$(jq -r .responsibility <<<"$def")" "$MISSION_ID" "$who" "$(jq -r .produces.title <<<"$def")")
   [ -z "$voice" ] || prompt="$prompt"$'\n'"How you write: $voice"
   back() { cp agent-out/mock.nova.html agent-out/mock.html; warn "$1: the owner gets Nova's draft as she drew it"; }
-  # run_gemini would die without the CLI, ending Nova's run and naming her: the draft goes on without the agent instead.
-  case "$model" in gemini-*) command -v gemini >/dev/null || { back "$title's model is $model, but this sandbox has no gemini CLI"; return 0; } ;; esac
+  # run_gemini would die without the CLI or the key, ending Nova's run and naming her: the draft goes on without the agent instead.
+  case "$model" in gemini-*) why=$(gemini_unready "$title" "$model"); [ -z "$why" ] || { back "${why%%. *}"; return 0; } ;; esac
   # Its cost goes to Spend under its own name, and its model and effort are its own.
   AGENT="$who" AGENT_NAME="$who" AGENT_TASK="$NOVA_TASK" AGENT_FEEDBACK="$NOVA_FEEDBACK" CLAUDE_MINUTES=$(jq -r .limits.minutes <<<"$def") \
     run_agent "$doc" "$prompt" "$model" "$(jq -r .limits.turns <<<"$def")" Bash,Read,Write,Edit,Glob,Grep

@@ -161,7 +161,8 @@ steps above change like this:
   cp -Rn "$CREW/templates/local/." .
   ```
 
-- **Step 3:** skip it. The Claude credential is the one your HQ holds.
+- **Step 3:** skip it. The Claude credential is the one your HQ holds. For an agent on a `gemini-*` model,
+  HQ holds `GEMINI_API_KEY` too, and the check below lists what HQ needs for it.
 - **Step 4:** tell the check which setup this is:
 
   ```bash
