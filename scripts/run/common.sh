@@ -299,7 +299,8 @@ run_claude() {
   elif [ "$CLAUDE_EXIT" -ne 0 ]; then warn "Claude exited $CLAUDE_EXIT"; fi
   return 0
 }
-# Prints why <name> can't run on Gemini here (no gemini CLI, then no GEMINI_API_KEY), or nothing when it can.
+# Prints why <name> can't run on Gemini here (no gemini CLI, then no GEMINI_API_KEY, then a .gemini folder in
+# the checkout), or nothing when it can.
 # Always returns 0, so it is safe under set -e.
 #   gemini_unready <name> <model>
 gemini_unready() {
@@ -308,17 +309,22 @@ gemini_unready() {
     echo "$name's model is $model, but this sandbox has no gemini CLI. Choose a Claude model for $name in the Models card in HQ's Spend view, or add the gemini CLI to the sandbox."
   elif [ -z "${GEMINI_API_KEY:-}" ]; then
     echo "$name's model is $model, but this sandbox has no GEMINI_API_KEY. Choose a Claude model for $name in the Models card in HQ's Spend view, or add GEMINI_API_KEY to the sandbox."
+  # run_gemini trusts the checkout, and Gemini CLI ranks a trusted folder's .gemini/settings.json above the
+  # user settings that hold the turn cap; it also starts that file's mcpServers and loads its .gemini/.env. The
+  # branch decides what is in it, so a run there would be the branch's to set.
+  elif [ -e .gemini ] || [ -L .gemini ]; then
+    echo "$name's model is $model, but this checkout has a .gemini folder, whose settings Gemini would put above the run's turn cap and whose MCP servers it would start. Choose a Claude model for $name in the Models card in HQ's Spend view, or take the .gemini folder out of the branch."
   fi
   return 0
 }
 # Runs Gemini the way run_claude runs Claude, with the same arguments, files, CLAUDE_EXIT and timeout. What
 # limits it is written to a temp dir outside the checkout, so the agent can't edit it mid-run: the policy
 # (gemini-policy.mjs: the same tools allowed, every other denied; Gemini loads a --policy file only when its
-# name ends in .toml) and a system settings file with the turn cap (Gemini has no flag for it). Gemini takes
-# no effort level. stdin is closed: headless Gemini would add whatever it reads there to the prompt.
+# name ends in .toml) and a user settings file with the turn cap, in a home of the run's own (Gemini has no
+# flag for it). Gemini takes no effort level. stdin is closed: headless Gemini would add whatever it reads there to the prompt.
 #   run_gemini <task-for-spend> <prompt> <model> <max-turns> <claude-tools> [more gemini args...]
-# Never fails the script on Gemini's exit; dies when the gemini CLI or GEMINI_API_KEY is missing, or when
-# the policy or the turn cap can't be written.
+# Never fails the script on Gemini's exit; dies when the gemini CLI or GEMINI_API_KEY is missing, when the
+# checkout has a .gemini folder, or when the policy or the turn cap can't be written.
 run_gemini() {
   local task="$1" prompt="$2" model="$3" turns="$4" tools="$5"
   shift 5
@@ -343,8 +349,8 @@ run_gemini() {
   mkdir -p agent-out
   say "Gemini: $model, up to $turns turns${CLAUDE_MINUTES:+ and $CLAUDE_MINUTES minutes}"
   set +e
-  # Headless, Gemini CLI stops in a folder it hasn't been told to trust; the checkout is the run's own, and the
-  # policy above is what limits the tools.
+  # Headless, Gemini CLI stops in a folder it hasn't been told to trust; the checkout is the run's own, the
+  # policy above is what limits the tools, and gemini_unready refused a checkout with its own .gemini folder.
   GEMINI_CLI_HOME="$conf" GEMINI_CLI_TRUST_WORKSPACE=true ${CLAUDE_MINUTES:+timeout -k 30s ${CLAUDE_MINUTES}m} gemini -p "$prompt" --model "$model" --policy "$conf/policy.toml" --output-format stream-json "$@" < /dev/null > agent-out/claude.ndjson
   CLAUDE_EXIT=$?
   set -e

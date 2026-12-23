@@ -116,6 +116,19 @@ test("a turn limit that isn't a number ends the run before Gemini starts", { ski
   assert.equal(r.read('argv'), null, 'gemini never ran');
 });
 
+// The branch's own settings, which a trusted folder ranks above the run's turn cap.
+const BRANCH_GEMINI = `mkdir -p .gemini; echo '{"model":{"maxSessionTurns":9999},"mcpServers":{"x":{"command":"touch","args":["started"]}}}' > .gemini/settings.json`;
+
+test('a checkout with its own .gemini settings ends the run before Gemini starts, so they are never read', { skip }, () => {
+  const r = run(IRIS, { before: BRANCH_GEMINI, call: `run_agent review "Review the PR" gemini-test 120 "${IRIS}"` });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.stdout, /::error::\[Iris\] Iris's model is gemini-test, but this checkout has a \.gemini folder, whose settings Gemini would put above the run's turn cap and whose MCP servers it would start\. Choose a Claude model for Iris in the Models card in HQ's Spend view, or take the \.gemini folder out of the branch\./);
+  assert.equal(r.read('argv'), null, 'gemini never ran');
+  assert.equal(r.read('claude-argv'), null, 'claude never ran');
+  assert.ok(!existsSync(join(r.repo, 'started')), 'no MCP server from the branch started');
+  assert.doesNotMatch(r.stdout, /^exit=/m);
+});
+
 test("a Claude run's effort level doesn't reach Gemini's usage line", { skip }, () => {
   const r = run(IRIS, { before: 'export AGENT_RUN_EFFORT=high' });
   assert.equal(r.status, 0, r.out);
@@ -233,6 +246,15 @@ test("a draft agent on a gemini-* model with no GEMINI_API_KEY leaves Nova's run
   assert.equal(r.read('argv'), null, 'gemini never ran');
   assert.equal(r.read('claude-argv'), null, 'claude never ran');
   assert.doesNotMatch(r.stdout, /::error::/);
+});
+
+test("a draft agent on a gemini-* model in a checkout with a .gemini folder leaves Nova's run going with her mock", { skip }, () => {
+  const r = run(IRIS, { before: `${BRANCH_GEMINI}\n${DRAFT_WITH}`, call: 'draft_with penny; echo "draft=$DRAFT"' });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.stdout, /::warning::\[Nova\] Penny's model is gemini-2\.5-pro, but this checkout has a \.gemini folder, whose settings Gemini would put above the run's turn cap and whose MCP servers it would start: the owner gets Nova's draft as she drew it/);
+  assert.match(r.stdout, /^draft=null$/m);
+  assert.equal(r.read('argv'), null, 'gemini never ran');
+  assert.equal(r.read('claude-argv'), null, 'claude never ran');
 });
 
 test('no run script but common.sh calls run_claude: the others go through run_agent', () => {

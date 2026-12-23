@@ -256,7 +256,9 @@ stops before Claude and before anything is pushed or posted.
 `common.sh` starts Gemini (`run_gemini`, `gemini -p`) in place of Claude when the agent's model is a
 `gemini-*` one (see [Models](#models)): the same tools as
 the Claude run, as a policy file that denies every other tool, and the turn cap as a settings file, both
-written outside the checkout before Gemini starts and removed after it.
+written outside the checkout before Gemini starts and removed after it. Gemini is told to trust the
+checkout (it won't run headless otherwise), so a checkout with a `.gemini` folder is refused: Gemini would
+rank that folder's settings above the turn cap and start its MCP servers.
 
 A repo's settings can live in HQ instead of the repo (`crew.json`, `risk-map.json` and the notes beside
 them): the sandbox lays them into the checkout where it has none and lists them in `.git/info/exclude`, so
@@ -489,8 +491,7 @@ can only be given to Claude. On the workflows Claude fails on it. On Bolt, Patch
 Gemini, which is how an operator can try one of them in a single sandbox before the gate is lifted. A
 defined agent on the web stops whatever set its Gemini model: its run takes Bash, sub-agents and MCP
 servers away with Claude flags. A Gemini run needs the `gemini` CLI and `GEMINI_API_KEY` in the sandbox, and a firewall
-that allows `generativelanguage.googleapis.com`. Without the CLI or the key, the run stops and says which is
-missing; an agent going over Nova's draft is left out instead, and Nova's run goes on.
+that allows `generativelanguage.googleapis.com`. Without the CLI or the key, or in a checkout with a `.gemini` folder, the run stops and says why; an agent going over Nova's draft is left out instead, and Nova's run goes on.
 Spend gets a Gemini run's tokens and a cost worked out from the price table in
 `scripts/agents/usage.mjs` (`GEMINI_PRICES`; the CLI reports no cost), billed as `api`.
 
