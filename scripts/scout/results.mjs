@@ -126,6 +126,18 @@ export function brokenRun({ report, exitCode, log = '' }) {
   return `Playwright exited with ${Number.isFinite(code) ? `code ${code}` : 'an unknown status'} and ${what}${said ? `; its last word: ${said}` : ', and printed nothing'}`;
 }
 
+/**
+ * The first spec that `playwright test --list` couldn't load, as `<file>:<line>: <first line of the error>`,
+ * or '' when every spec loaded. Only errors with a file count: "No tests found" is not a spec to fix.
+ * scout.sh reads it after Scout's agent, so the agent gets one try at fixing its own spec before the
+ * recorded run, where a spec that can't load leaves no results at all.
+ */
+export function specLoadError(report) {
+  const error = (report?.errors || []).find((e) => e?.location?.file);
+  if (!error) return '';
+  return `${error.location.file}${error.location.line ? `:${error.location.line}` : ''}: ${plain(error.message).split('\n')[0].trim()}`;
+}
+
 function collectTests(suite, path = []) {
   const here = suite.title && !suite.title.endsWith('.ts') ? [...path, suite.title] : path;
   const rows = (suite.specs || []).flatMap((spec) =>
