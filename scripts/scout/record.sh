@@ -6,7 +6,11 @@
 # Scout's agent has a shell). A flow that then fails with "connection refused" on its first page says
 # nothing about the code, and reported as a failed flow it sends someone to fix a bug that isn't there.
 # So the app is checked before the run, and started again when it is down. Flows that still failed only
-# because the app wasn't answering are run once more on an app that is. If it happens twice, the run is
+# because the app wasn't answering are run once more on an app that is: a first page refused, or (first run
+# only) a console showing the app's requests refused after the page loaded, which then fails on a timed-out
+# check. The whole set runs again, so a flow that failed beside them for the same outage (a page cut off
+# mid-restart) gets its second run too, and one that fails again on an app that is up is reported as
+# failed. If a first page is refused twice, the run is
 # reported as broken (not as failed flows): the reason goes to $SCOUT_OUT/broke.txt, the results are set
 # aside as results.unreachable.json, and this exits 1.
 #
@@ -102,20 +106,22 @@ run_recorded() {
   broke "Scout's recorded run left no results, twice: $BROKEN_WHY. See playwright.log in the run's log."
 }
 
-# The titles of the flows that failed only because the app wasn't answering, one per line.
-unreachable() { SCOUT_OUT="$OUT" node "$HERE/unreachable.mjs"; }
+# The titles of the flows that failed only because the app wasn't answering, one per line. `--console` also
+# counts the app going away after a flow's page loaded (results.mjs `unreachable`, byConsole).
+unreachable() { SCOUT_OUT="$OUT" node "$HERE/unreachable.mjs" "$@"; }
 
 ensure_app "before the recorded run" || broke "The app under test wasn't answering at $BASE before the flows ran, and couldn't be started again. Nothing was tested; see next-dev.log in the run's log."
 # Scout's agent has run the specs, and a flow that saves has changed the data the others read: the recorded
-# run starts from the seeded data again. Once: the re-run below is of flows that never reached their page.
+# run starts from the seeded data again, and so does the re-run below.
 echo "[Scout] Seeding again for the recorded run"
 bash "$HERE/seed.sh" || echo "::warning::[Scout] A seed failed before the recorded run; flows that read its data may fail for that"
 run_recorded
-down=$(unreachable)
+down=$(unreachable --console)
 if [ -n "$down" ]; then
   echo "[Scout] $(wc -l <<<"$down" | tr -d ' ') flow(s) failed only because the app wasn't answering; running the flows again:"
   sed 's/^/  - /' <<<"$down"
   ensure_app "during the recorded run" || broke "The app under test stopped answering at $BASE during the flows, and couldn't be started again. Nothing was tested; see next-dev.log in the run's log."
+  bash "$HERE/seed.sh" || echo "::warning::[Scout] A seed failed before the second recorded run; flows that read its data may fail for that"
   run_recorded
   down=$(unreachable)
   if [ -n "$down" ]; then
