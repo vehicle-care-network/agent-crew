@@ -65,7 +65,8 @@ crew_render
 install_deps
 cp -pR "$held/." . && rm -rf "$held"
 heartbeat_start ""
-MODEL=$(pick_model --gemini)
+# Gemini waits for the Radar and Iris trial (docs/gemini-trial.md): a Gemini choice from HQ falls back to Claude.
+MODEL=$(pick_model)
 
 # ---- Scout's own flows: the specs Scout wrote for this PR live in HQ, not in the repo, and its comment
 # quotes each error cut short, so Patch could not read the flow that failed. They go to

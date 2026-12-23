@@ -217,3 +217,15 @@ test('no run script but common.sh calls run_claude: the others go through run_ag
     .filter((f) => readFileSync(join(dir, f), 'utf8').split('\n').some((line) => /\brun_claude\b/.test(line.replace(/#.*/, ''))));
   assert.deepEqual(callers, []);
 });
+
+test('Radar and Iris keep a Gemini choice from HQ; Bolt, Patch and Rocket leave it out until the trial is done', () => {
+  const dir = join(here, '../run');
+  const picks = (f) => readFileSync(join(dir, f), 'utf8').split('\n').map((line) => line.replace(/#.*/, '')).filter((line) => /\bpick_model\b/.test(line));
+  const why = 'see docs/gemini-trial.md: change this test with the gate once the trial is done';
+  for (const f of ['radar.sh', 'iris.sh']) {
+    assert.ok(picks(f).length > 0 && picks(f).every((line) => /pick_model --gemini\b/.test(line)), `${f} should call pick_model --gemini; ${why}`);
+  }
+  for (const f of ['bolt.sh', 'patch.sh', 'rocket.sh']) {
+    assert.ok(picks(f).length > 0 && picks(f).every((line) => !/--gemini\b/.test(line)), `${f} should call pick_model without --gemini; ${why}`);
+  }
+});
