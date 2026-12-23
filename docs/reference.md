@@ -491,6 +491,8 @@ defined agent on the web stops whatever set its Gemini model: its run takes Bash
 servers away with Claude flags. A Gemini run needs the `gemini` CLI and `GEMINI_API_KEY` in the sandbox, and a firewall
 that allows `generativelanguage.googleapis.com`. Without the CLI or the key, the run stops and says which is
 missing; an agent going over Nova's draft is left out instead, and Nova's run goes on.
+Spend gets a Gemini run's tokens and a cost worked out from the price table in
+`scripts/agents/usage.mjs` (`GEMINI_PRICES`; the CLI reports no cost), billed as `api`.
 
 On HQ's sandbox runs, `AGENT_EFFORT_<AGENT>` (`low`, `medium`, `high`, `xhigh` or `max`) sets the agent's
 effort level (`claude --effort`); unset, Claude uses its own default. The usage sent to HQ carries it as
