@@ -127,11 +127,16 @@ if (command === 'model') {
   // (except with --default, for an agent that has no default: see printModel).
   // With --gemini the caller can start Gemini too (the sandbox run scripts, through run_agent), so HQ's
   // gemini-* choice is kept; without it (Scout, the workflows) it is left out and the fallback applies.
+  // HQ also names the model's company; when it does, a model that company doesn't make is left out too.
+  // An HQ from before it said the company is judged by the name alone. No run starts OpenAI's models yet.
   const agent = missionId;
   const gemini = rest.includes('--gemini');
   const GEMINI = /^gemini-[a-z0-9.-]+$/;
+  const MAKES = { anthropic: /^claude-/, google: /^gemini-/, openai: /^gpt-/ };
+  const makes = (name) => Object.hasOwn(MAKES, company) && MAKES[company].test(name);
   let model = '';
   let ignored = '';
+  let company = '';
   try {
     const { ACTIONS_ID_TOKEN_REQUEST_URL: url, ACTIONS_ID_TOKEN_REQUEST_TOKEN: token } = process.env;
     const oidc = await fetch(`${url}&audience=agent-hq`, { headers: { Authorization: `bearer ${token}` }, signal: AbortSignal.timeout(15000) });
@@ -141,14 +146,19 @@ if (command === 'model') {
       body: JSON.stringify({ agent }),
       signal: AbortSignal.timeout(15000),
     });
-    const chosen = res.ok ? String((await res.json()).model || '') : '';
-    if (/^claude-[a-z0-9-]+$/.test(chosen) || (gemini && GEMINI.test(chosen))) model = chosen;
+    const answer = res.ok ? await res.json() : {};
+    const chosen = String(answer.model || '');
+    company = chosen ? String(answer.company || '').toLowerCase() : '';
+    if (company && !makes(chosen)) ignored = chosen;
+    else if (/^claude-[a-z0-9-]+$/.test(chosen) || (gemini && GEMINI.test(chosen))) model = chosen;
     else if (chosen) ignored = chosen;
   } catch {
     // fall through: no choice
   }
   let said = model || 'none saved';
-  if (ignored && !gemini && GEMINI.test(ignored)) said = `${ignored} not used, this run can only start Claude; using the fallback model`;
+  if (ignored && company && !makes(ignored)) said = `'${ignored.slice(0, 60)}' not used, HQ says it is ${company.slice(0, 40)}'s; using the fallback model`;
+  else if (ignored && company === 'openai') said = `'${ignored.slice(0, 60)}' not used, this run can't start openai models; using the fallback model`;
+  else if (ignored && !gemini && GEMINI.test(ignored)) said = `${ignored} not used, this run can only start Claude; using the fallback model`;
   else if (ignored) said = `'${ignored.slice(0, 60)}' not used, not a claude-*${gemini ? ' or gemini-*' : ''} model name; using the fallback model`;
   console.error(`[AgentHq] Model from Agent HQ for ${agent}: ${said}`);
   printModel(agent, model);
