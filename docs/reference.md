@@ -477,18 +477,20 @@ missing from both tables, or when the repo's file is not a valid JSON object; th
 its own default. A change in HQ reaches the next
 run of every agent in every repo. Without an HQ, the variable is how you choose.
 
-The model's name decides which CLI runs it. On HQ's sandbox runs (Bolt, Iris, Nova, Patch, Radar, Rocket
-and defined agents), a `gemini-*` model starts `gemini -p` and any other starts `claude -p`; they ask HQ
-with `hq.mjs model <agent> --gemini`, which keeps a Gemini choice. Scout and the GitHub Actions workflows
-can only start Claude, so they ask without `--gemini`: HQ's Gemini choice is left out, the log says so
-(`Model from Agent HQ for scout: gemini-2.5-pro not used, …`), and they use their fallback model. A
-`gemini-*` set in `AGENT_MODEL_SCOUT` or a table still reaches Scout: Scout stops before it starts the agent
-and says why, as the Playwright MCP server it needs can only be given to Claude. A `gemini-*` in
-`AGENT_MODEL_<AGENT>` for a workflow reaches Claude as written, and Claude fails on it. A defined agent on
-the web stops the same way whatever set its Gemini model: its run takes Bash, sub-agents and MCP servers
-away with Claude flags. A Gemini run needs the `gemini` CLI and `GEMINI_API_KEY` in the sandbox, and a
-firewall that allows `generativelanguage.googleapis.com`. Without the CLI or the key, the run stops and says
-which is missing; an agent going over Nova's draft is left out instead, and Nova's run goes on.
+The model's name decides which CLI runs it. On HQ's sandbox runs, a `gemini-*` model starts `gemini -p`
+and any other starts `claude -p`. Iris, Nova, Radar and defined agents ask HQ with
+`hq.mjs model <agent> --gemini`, which keeps a Gemini choice. Scout and the GitHub Actions workflows can
+only start Claude, and Bolt, Patch and Rocket wait until Gemini has been tried on Radar and Iris
+([gemini-trial.md](gemini-trial.md)), so they ask without `--gemini`: HQ's Gemini choice is left out, the
+log says so (`Model from Agent HQ for scout: gemini-2.5-pro not used, …`), and they use their fallback
+model. A `gemini-*` set in `AGENT_MODEL_<AGENT>` or a table is not checked this way: it reaches those runs
+as written. Scout then stops before it starts the agent and says why, as the Playwright MCP server it needs
+can only be given to Claude. On the workflows Claude fails on it. On Bolt, Patch and Rocket it starts
+Gemini, which is how an operator can try one of them in a single sandbox before the gate is lifted. A
+defined agent on the web stops whatever set its Gemini model: its run takes Bash, sub-agents and MCP
+servers away with Claude flags. A Gemini run needs the `gemini` CLI and `GEMINI_API_KEY` in the sandbox, and a firewall
+that allows `generativelanguage.googleapis.com`. Without the CLI or the key, the run stops and says which is
+missing; an agent going over Nova's draft is left out instead, and Nova's run goes on.
 
 On HQ's sandbox runs, `AGENT_EFFORT_<AGENT>` (`low`, `medium`, `high`, `xhigh` or `max`) sets the agent's
 effort level (`claude --effort`); unset, Claude uses its own default. The usage sent to HQ carries it as

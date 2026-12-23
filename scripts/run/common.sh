@@ -257,9 +257,10 @@ upstream_note() {
 # scripts/run/models.default.json (the one place the crew's defaults live); `hq.mjs model --default` walks
 # that order, as the workflows can too, and fails for an agent missing from the table.
 #   pick_model [--gemini]
-# --gemini keeps HQ's gemini-* choice: the run starts its CLI with run_agent. Scout calls it without the flag,
-# so a Gemini choice from HQ falls back to Scout's default with a log line; a Gemini from AGENT_MODEL_SCOUT or
-# a table reaches run_agent, which refuses it.
+# --gemini keeps HQ's gemini-* choice: the run starts its CLI with run_agent. Scout calls it without the flag
+# because it can only start Claude (Playwright MCP), so a Gemini choice from HQ falls back there; a Gemini from
+# AGENT_MODEL_SCOUT or a table reaches run_agent, which refuses it. Bolt, Patch and Rocket call it without the
+# flag too until Gemini has been tried on Radar and Iris (docs/gemini-trial.md).
 pick_model() {
   local chosen
   chosen=$(node "$HQ_MJS" model "$AGENT" --default "$@") || die "No default model for $AGENT (see the error above)" >&2
