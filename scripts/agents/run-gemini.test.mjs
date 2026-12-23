@@ -15,7 +15,7 @@ const skip = spawnSync('which', ['jq']).status !== 0 && 'needs jq';
 const IRIS = 'Bash,Read,Glob,Grep,Write'; // scripts/run/iris.sh
 
 // Writes its argv (NUL-separated), the --policy file's path and content, the settings Gemini was pointed
-// at and its stdin next to $FAKE_LOG, then prints two stream-json events and exits $FAKE_EXIT.
+// at (in GEMINI_CLI_HOME), whether it was told to trust the folder and its stdin next to $FAKE_LOG, then prints two stream-json events and exits $FAKE_EXIT.
 const FAKE = `#!/usr/bin/env bash
 log="$FAKE_LOG"
 printf '%s\\0' "$@" > "$log.argv"
@@ -24,7 +24,8 @@ for a in "$@"; do
   if [ "$prev" = --policy ]; then printf '%s' "$a" > "$log.path"; cp "$a" "$log.policy"; fi
   prev="$a"
 done
-cat "$GEMINI_CLI_SYSTEM_SETTINGS_PATH" > "$log.settings"
+cat "$GEMINI_CLI_HOME/.gemini/settings.json" > "$log.settings"
+printf '%s' "\${GEMINI_CLI_TRUST_WORKSPACE:-}" > "$log.trust"
 cat > "$log.stdin"
 echo '{"type":"init","model":"gemini-test"}'
 echo '{"type":"result","status":"success"}'
@@ -74,7 +75,8 @@ test('starts gemini -p headless with the model, a .toml policy outside the check
   assert.match(path, /\.toml$/, 'Gemini skips a --policy file whose name does not end in .toml');
   assert.ok(!path.startsWith(r.repo), 'the policy is outside the checkout');
   assert.equal(r.read('policy'), policyFor(IRIS));
-  assert.deepEqual(JSON.parse(r.read('settings')), { model: { maxSessionTurns: 120 } });
+  assert.deepEqual(JSON.parse(r.read('settings')), { model: { maxSessionTurns: 120 }, advanced: { ignoreLocalEnv: true } });
+  assert.equal(r.read('trust'), 'true', 'headless Gemini stops in a folder it was not told to trust');
   assert.equal(r.read('stdin'), '', "the run's stdin doesn't reach the prompt");
   assert.ok(!existsSync(dirname(path)), 'the temp dir is removed');
   assert.deepEqual(JSON.parse(readFileSync(join(r.repo, 'agent-out/execution.json'), 'utf8')), [
@@ -104,6 +106,13 @@ test('a policy script that writes nothing (its main skipped behind a symlink) st
   const r = run(IRIS, { link: true });
   assert.equal(r.status, 1, r.out);
   assert.match(r.stdout, /::error::\[Iris\] Iris can't run on Gemini: no policy was written/);
+  assert.equal(r.read('argv'), null, 'gemini never ran');
+});
+
+test("a checkout with its own .gemini/ doesn't run on Gemini: a trusted folder would load its settings, MCP servers and hooks", { skip }, () => {
+  const r = run(IRIS, { before: 'mkdir .gemini; echo {} > .gemini/settings.json' });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.stdout, /::error::\[Iris\] Iris can't run on Gemini in this checkout: it has its own \.gemini\//);
   assert.equal(r.read('argv'), null, 'gemini never ran');
 });
 
