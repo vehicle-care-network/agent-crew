@@ -75,7 +75,7 @@ test('starts gemini -p headless with the model, a .toml policy outside the check
   assert.match(path, /\.toml$/, 'Gemini skips a --policy file whose name does not end in .toml');
   assert.ok(!path.startsWith(r.repo), 'the policy is outside the checkout');
   assert.equal(r.read('policy'), policyFor(IRIS));
-  assert.deepEqual(JSON.parse(r.read('settings')), { model: { maxSessionTurns: 120 } });
+  assert.deepEqual(JSON.parse(r.read('settings')), { model: { maxSessionTurns: 120 }, advanced: { ignoreLocalEnv: true } });
   assert.equal(r.read('trust'), 'true', 'headless Gemini stops in a folder it was not told to trust');
   assert.equal(r.read('stdin'), '', "the run's stdin doesn't reach the prompt");
   assert.ok(!existsSync(dirname(path)), 'the temp dir is removed');
@@ -106,6 +106,13 @@ test('a policy script that writes nothing (its main skipped behind a symlink) st
   const r = run(IRIS, { link: true });
   assert.equal(r.status, 1, r.out);
   assert.match(r.stdout, /::error::\[Iris\] Iris can't run on Gemini: no policy was written/);
+  assert.equal(r.read('argv'), null, 'gemini never ran');
+});
+
+test("a checkout with its own .gemini/ doesn't run on Gemini: a trusted folder would load its settings, MCP servers and hooks", { skip }, () => {
+  const r = run(IRIS, { before: 'mkdir .gemini; echo {} > .gemini/settings.json' });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.stdout, /::error::\[Iris\] Iris can't run on Gemini in this checkout: it has its own \.gemini\//);
   assert.equal(r.read('argv'), null, 'gemini never ran');
 });
 

@@ -314,17 +314,25 @@ gemini_unready() {
 # Runs Gemini the way run_claude runs Claude, with the same arguments, files, CLAUDE_EXIT and timeout. What
 # limits it is written to a temp dir outside the checkout, so the agent can't edit it mid-run: the policy
 # (gemini-policy.mjs: the same tools allowed, every other denied; Gemini loads a --policy file only when its
-# name ends in .toml) and a system settings file with the turn cap (Gemini has no flag for it). Gemini takes
-# no effort level. stdin is closed: headless Gemini would add whatever it reads there to the prompt.
+# name ends in .toml) and, in a home of the run's own (GEMINI_CLI_HOME), a user settings file with the turn
+# cap and ignoreLocalEnv (Gemini has no flags for them, and skips a system settings file root doesn't own).
+# Headless, Gemini stops in a folder it isn't told to trust, and a trusted one gets to load its own .gemini/
+# (settings that override the cap, MCP servers, hooks, extensions) and .env: a checkout with a .gemini/
+# doesn't run on Gemini, and ignoreLocalEnv keeps the checkout's .env out (it could point the key at another
+# address). Gemini takes no effort level. stdin is closed: headless Gemini would add whatever it reads there to the prompt.
 #   run_gemini <task-for-spend> <prompt> <model> <max-turns> <claude-tools> [more gemini args...]
-# Never fails the script on Gemini's exit; dies when the gemini CLI or GEMINI_API_KEY is missing, or when
-# the policy or the turn cap can't be written.
+# Never fails the script on Gemini's exit; dies when the gemini CLI or GEMINI_API_KEY is missing, when the
+# checkout has its own .gemini/, or when the policy or the turn cap can't be written.
 run_gemini() {
   local task="$1" prompt="$2" model="$3" turns="$4" tools="$5"
   shift 5
   local conf err
   FAIL_REASON=$(gemini_unready "$NAME" "$model")
   [ -z "$FAIL_REASON" ] || die "$FAIL_REASON"
+  if [ -e .gemini ] || [ -L .gemini ]; then
+    FAIL_REASON="$NAME can't run on Gemini in this checkout: it has its own .gemini/, which Gemini CLI would load in a trusted folder (settings over the crew's limits, MCP servers, hooks). Choose a Claude model for $NAME in HQ, or remove .gemini/ from the branch."
+    die "$FAIL_REASON"
+  fi
   conf=$(mktemp -d)
   # A script that exits 0 without writing (run through a symlink, its main never runs) fails closed too.
   if ! err=$(node .crew/scripts/agents/gemini-policy.mjs "$tools" "$conf/policy.toml" 2>&1) || [ ! -s "$conf/policy.toml" ]; then
@@ -332,10 +340,8 @@ run_gemini() {
     FAIL_REASON="$NAME can't run on Gemini: ${err:-no policy was written}"
     die "$FAIL_REASON"
   fi
-  # Gemini CLI skips a system settings file (GEMINI_CLI_SYSTEM_SETTINGS_PATH) that root doesn't own, so the
-  # turn cap goes in the user settings of a home of the run's own (GEMINI_CLI_HOME), which it reads as is.
   mkdir -p "$conf/.gemini"
-  if ! jq -n --argjson t "$turns" '{model:{maxSessionTurns:$t}}' > "$conf/.gemini/settings.json" 2>/dev/null; then
+  if ! jq -n --argjson t "$turns" '{model:{maxSessionTurns:$t},advanced:{ignoreLocalEnv:true}}' > "$conf/.gemini/settings.json" 2>/dev/null; then
     rm -rf "$conf"
     die "Bad turn limit '$turns'"
   fi
@@ -343,8 +349,6 @@ run_gemini() {
   mkdir -p agent-out
   say "Gemini: $model, up to $turns turns${CLAUDE_MINUTES:+ and $CLAUDE_MINUTES minutes}"
   set +e
-  # Headless, Gemini CLI stops in a folder it hasn't been told to trust; the checkout is the run's own, and the
-  # policy above is what limits the tools.
   GEMINI_CLI_HOME="$conf" GEMINI_CLI_TRUST_WORKSPACE=true ${CLAUDE_MINUTES:+timeout -k 30s ${CLAUDE_MINUTES}m} gemini -p "$prompt" --model "$model" --policy "$conf/policy.toml" --output-format stream-json "$@" < /dev/null > agent-out/claude.ndjson
   CLAUDE_EXIT=$?
   set -e
