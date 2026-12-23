@@ -482,7 +482,8 @@ can only start Claude, so they ask without `--gemini`: HQ's Gemini choice is lef
 (`Model from Agent HQ for scout: gemini-2.5-pro not used, …`), and they use their fallback model. A
 `gemini-*` set in `AGENT_MODEL_<AGENT>` or a table is not checked this way: it reaches those Claude-only
 runs as written, and Claude fails on it. A Gemini run needs the `gemini` CLI and its credential in the
-sandbox; without the CLI the run stops and says so.
+sandbox; without the CLI the run stops and says so. Spend gets a Gemini run's tokens and a cost worked out from the price table in
+`scripts/agents/usage.mjs` (`GEMINI_PRICES`; the CLI reports no cost), billed as `api`.
 
 On HQ's sandbox runs, `AGENT_EFFORT_<AGENT>` (`low`, `medium`, `high`, `xhigh` or `max`) sets the agent's
 effort level (`claude --effort`); unset, Claude uses its own default. The usage sent to HQ carries it as
