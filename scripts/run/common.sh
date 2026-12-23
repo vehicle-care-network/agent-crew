@@ -28,7 +28,8 @@
 #
 # Differences from the workflows: HQ asked for the run, so an event-driven skip only applies when PARAMS
 # names the event (Iris on `pull_request`); the agent runs as `claude -p`, or as `gemini -p` with a policy
-# file for the tools when its model is a gemini-* one (run_agent picks by the model's name); a push uses
+# file for the tools when its model is a gemini-* one (run_agent picks by the model's name); Scout and
+# defined agents on the web refuse a gemini-* model; a push uses
 # GH_TOKEN itself (it is the HQ App's token, so workflows run on the push, as with the token HQ mints for
 # Actions runs).
 set -euo pipefail
@@ -256,8 +257,9 @@ upstream_note() {
 # scripts/run/models.default.json (the one place the crew's defaults live); `hq.mjs model --default` walks
 # that order, as the workflows can too, and fails for an agent missing from the table.
 #   pick_model [--gemini]
-# --gemini keeps HQ's gemini-* choice: the run starts its CLI with run_agent. Scout calls it without the flag
-# because it can only start Claude (Playwright MCP), so a Gemini choice from HQ falls back there.
+# --gemini keeps HQ's gemini-* choice: the run starts its CLI with run_agent. Scout calls it without the flag,
+# so a Gemini choice from HQ falls back to Scout's default with a log line; a Gemini from AGENT_MODEL_SCOUT or
+# a table reaches run_agent, which refuses it.
 pick_model() {
   local chosen
   chosen=$(node "$HQ_MJS" model "$AGENT" --default "$@") || die "No default model for $AGENT (see the error above)" >&2
@@ -348,13 +350,23 @@ run_gemini() {
   return 0
 }
 # Runs the agent on the CLI its model needs: run_gemini for a gemini-* model, run_claude for any other. The
-# run scripts call this, not run_claude (Scout excepted: it can only start Claude). More arguments are
-# Claude flags and reach Claude only: for Gemini they are left out, and the policy file limits the tools.
+# run scripts call this, not run_claude. It refuses a gemini-* model for Scout (its run needs the Playwright
+# MCP server, given by a Claude flag) and for a defined agent on the web (its tools are taken away by Claude
+# flags). More arguments are Claude flags and reach Claude only: for Gemini they are left out, and the policy
+# file limits the tools.
 #   run_agent <task-for-spend> <prompt> <model> <max-turns> <allowed-tools> [more claude args...]
 # Never fails the script on the CLI's exit; CLAUDE_EXIT holds it, as with run_claude.
 run_agent() {
   case "$3" in
     gemini-*)
+      if [ "$AGENT" = scout ]; then
+        FAIL_REASON="$NAME's model is $3, but Scout can't run on Gemini: Scout drives the browser through the Playwright MCP server, which this run can only give Claude. Choose a Claude model for Scout in AGENT_MODEL_SCOUT or in .github/agents/models.default.json."
+        die "$FAIL_REASON"
+      fi
+      if [ "${AGENT_ACCESS:-}" = web ]; then
+        FAIL_REASON="$NAME's model is $3, but $NAME can't run on Gemini on the web: a web run takes away Bash, sub-agents and MCP servers with Claude flags, which Gemini doesn't take. Choose a Claude model for $NAME in the Models card in HQ's Spend view."
+        die "$FAIL_REASON"
+      fi
       local dropped="" a
       for a in "${@:6}"; do
         case "$a" in --*) dropped="${dropped:+$dropped, }$a" ;; esac
