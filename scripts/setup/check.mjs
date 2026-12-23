@@ -98,6 +98,15 @@ if (!existsSync(RISK)) {
 for (const name of existsSync('.github/agents') ? readdirSync('.github/agents').filter((f) => f.endsWith('.notes.md')) : []) {
   noTodos(`.github/agents/${name}`, 'fill them in or delete the file');
 }
+// The repo's model table (scripts/agents/hq.mjs REPO_MODELS): a gemini-* model in it reaches runs on Actions, which only start Claude.
+const MODELS = '.github/agents/models.default.json';
+if (!sandbox && !local && existsSync(MODELS)) {
+  const table = json(MODELS);
+  const agents = table && typeof table === 'object' ? Object.keys(table).filter((a) => String(table[a]).startsWith('gemini-')) : [];
+  if (agents.length) {
+    bad(`${MODELS} sets a gemini-* model for ${agents.join(', ')}: runs on GitHub Actions only start Claude, so ${agents.length === 1 ? 'that agent' : 'those agents'} would fail. Use claude-* models there, or run on HQ's sandboxes`);
+  }
+}
 
 // --- The callers ----------------------------------------------------------------------------------
 section(sandbox ? 'Where the agents run: Vercel sandboxes, started by Agent HQ' : local ? 'Where the agents run: on your machine, when you type /crew' : 'The workflows that call the crew (.github/workflows/)');
@@ -225,7 +234,10 @@ if (github) {
     else if (local) ok('No Claude secret needed on the repo: the /crew skill uses your Claude Code sign-in');
     else if (secrets === null) warn(`Couldn't list ${repo}'s secrets (needs admin on the repo): check CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY is set`);
     else if (/^(CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_API_KEY)$/m.test(`${secrets}\n${orgSecrets}`)) ok('A Claude credential is set (CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY)');
-    else bad('No Claude credential: run `claude setup-token`, then `gh secret set CLAUDE_CODE_OAUTH_TOKEN` (or set ANTHROPIC_API_KEY)');
+    else {
+      const gemini = /^GEMINI_API_KEY$/m.test(`${secrets}\n${orgSecrets}`) ? '. GEMINI_API_KEY doesn\'t count: runs on GitHub Actions only start Claude' : '';
+      bad(`No Claude credential: run \`claude setup-token\`, then \`gh secret set CLAUDE_CODE_OAUTH_TOKEN\` (or set ANTHROPIC_API_KEY)${gemini}`);
+    }
     if (scout) {
       const labels = gh('api', '--paginate', `repos/${repo}/labels?per_page=100`, '--jq', '.[].name') ?? '';
       if (/^scout$/m.test(labels)) ok('The `scout` label exists');
@@ -246,6 +258,7 @@ if (sandbox) {
   console.log('\nIn your Agent HQ (this script can\'t see it):');
   console.log('  · its GitHub App is installed on this repo');
   console.log('  · the repo is on HQ\'s list of repos, and set to "Vercel sandboxes, every agent" under Setup → Runners');
+  console.log('  · for an agent on a gemini-* model: the gemini CLI in the sandbox image, GEMINI_API_KEY in the sandbox\'s environment, and generativelanguage.googleapis.com allowed by its firewall');
 }
 
 console.log(
