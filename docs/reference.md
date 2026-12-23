@@ -481,7 +481,10 @@ with `hq.mjs model <agent> --gemini`, which keeps a Gemini choice. Scout and the
 can only start Claude, so they ask without `--gemini`: HQ's Gemini choice is left out, the log says so
 (`Model from Agent HQ for scout: gemini-2.5-pro not used, …`), and they use their fallback model. A
 `gemini-*` set in `AGENT_MODEL_<AGENT>` or a table is not checked this way: it reaches those Claude-only
-runs as written, and Claude fails on it. A Gemini run needs the `gemini` CLI and its credential in the
+runs as written, and Claude fails on it. HQ's answer also names the model's company (`anthropic`,
+`google`); a choice that company doesn't make (a `gemini-*` model HQ says is Anthropic's) is left out the
+same way, with a log line that names the company. An `openai` choice is left out too, as no run can start
+it yet. A Gemini run needs the `gemini` CLI and its credential in the
 sandbox; without the CLI the run stops and says so.
 
 On HQ's sandbox runs, `AGENT_EFFORT_<AGENT>` (`low`, `medium`, `high`, `xhigh` or `max`) sets the agent's

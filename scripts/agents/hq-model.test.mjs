@@ -61,12 +61,12 @@ test("fails on a repo table that is valid JSON but not an object, saying so", ()
   }
 });
 
-// Runs `hq.mjs model <agent> ...flags` against a fake HQ that answers `model` for every agent. Async: a
-// spawnSync would block the server in this same process.
-async function ask(model, flags = [], { env = {} } = {}) {
+// Runs `hq.mjs model <agent> ...flags` against a fake HQ that answers `model` (and `company`, when given)
+// for every agent. Async: a spawnSync would block the server in this same process.
+async function ask(model, flags = [], { env = {}, company } = {}) {
   const server = createServer((req, res) => {
     res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify(req.url.startsWith('/oidc') ? { value: 't' } : { model }));
+    res.end(JSON.stringify(req.url.startsWith('/oidc') ? { value: 't' } : { model, company }));
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -134,4 +134,31 @@ test('says none saved when HQ has no choice', async () => {
   const got = await ask('', ['--default', '--gemini']);
   assert.equal(got.out, crewTable.bolt);
   assert.match(got.err, /Model from Agent HQ for bolt: none saved\n/);
+});
+
+test("keeps HQ's choice when the company it names makes that model", async () => {
+  assert.equal((await ask('claude-opus-5-5', ['--default'], { company: 'anthropic' })).out, 'claude-opus-5-5');
+  assert.equal((await ask('gemini-2.5-pro', ['--default', '--gemini'], { company: 'google' })).out, 'gemini-2.5-pro');
+  assert.equal((await ask('gemini-2.5-pro', ['--default', '--gemini'], { company: 'Google' })).out, 'gemini-2.5-pro', 'any case');
+});
+
+test("drops HQ's choice when the company it names doesn't make that model, says so, and falls back", async () => {
+  for (const [model, company] of [['gemini-2.5-pro', 'anthropic'], ['claude-opus-5-5', 'google'], ['claude-opus-5-5', 'openai'], ['gemini-2.5-pro', 'mistral'], ['claude-opus-5-5', 'constructor']]) {
+    const got = await ask(model, ['--default', '--gemini'], { company });
+    assert.equal(got.status, 0, `${model} ${company}`);
+    assert.equal(got.out, crewTable.bolt, `${model} ${company}`);
+    assert.ok(got.err.includes(`for bolt: '${model}' not used, HQ says it is ${company}'s; using the fallback model`), got.err);
+  }
+});
+
+test("still leaves out a Gemini choice HQ says is Google's when the run can only start Claude", async () => {
+  const got = await ask('gemini-2.5-pro', ['--default'], { company: 'google' });
+  assert.equal(got.out, crewTable.bolt);
+  assert.match(got.err, /gemini-2\.5-pro not used, this run can only start Claude/);
+});
+
+test("drops a gpt-* choice even when HQ says it is OpenAI's: no run here can start it", async () => {
+  const got = await ask('gpt-5', ['--default', '--gemini'], { company: 'openai' });
+  assert.equal(got.out, crewTable.bolt);
+  assert.ok(got.err.includes("for bolt: 'gpt-5' not used, this run can't start openai models; using the fallback model"), got.err);
 });
