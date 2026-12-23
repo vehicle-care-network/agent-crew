@@ -15,7 +15,7 @@ found. Fill it in as you go; the follow-up mission works from it.
 
 - **The usage step is merged.** Until `scripts/agents/usage.mjs` reads Gemini's stream (its `init` and
   `result` events, not Claude's `system`/`init` and `total_cost_usd`), a Gemini run reports model
-  `unknown` and `$0.00`, and the cost rows below mean nothing.
+  `unknown`, `$0.00` and 0 turns, and the turns and cost rows below mean nothing.
 - **The sandbox has the `gemini` CLI and its credential.** Without the CLI the run stops with
   `<agent>'s model is gemini-…, but this sandbox has no gemini CLI` (`run_gemini` in
   `scripts/run/common.sh`).
@@ -29,16 +29,19 @@ Three pairs per agent. Each pair runs the same work twice, once on a Claude mode
 model, switching the model for the agent in HQ's Models card (Spend › Models) between the two.
 
 - **Radar `study`**: ask the same question twice.
-- **Iris review**: review the same PR twice, one round per model.
+- **Iris review**: review the same PR twice, one round per model. The two rounds aren't independent: on
+  a later round Iris reads her earlier reviews (`briefs/IRIS.md`), so the second round's verdict and
+  findings are anchored on the first model's. Alternate which model goes first across pairs 4–6 and
+  record the order in the table, so the content row isn't always one model checking the other's work.
 
-| # | Agent | Mission or PR | Claude model | Gemini model |
-|---|-------|---------------|--------------|--------------|
-| 1 | Radar study | | | |
-| 2 | Radar study | | | |
-| 3 | Radar study | | | |
-| 4 | Iris review | | | |
-| 5 | Iris review | | | |
-| 6 | Iris review | | | |
+| # | Agent | Mission or PR | Claude model | Gemini model | First (Iris) |
+|---|-------|---------------|--------------|--------------|--------------|
+| 1 | Radar study | | | | – |
+| 2 | Radar study | | | | – |
+| 3 | Radar study | | | | – |
+| 4 | Iris review | | | | |
+| 5 | Iris review | | | | |
+| 6 | Iris review | | | | |
 
 ## 3. What to compare
 
