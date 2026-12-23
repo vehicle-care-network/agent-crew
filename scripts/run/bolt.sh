@@ -37,7 +37,8 @@ crew_render
 [ "$BOLT_MODE" = build ] && [ -z "$BOLT_BRANCH" ] && git checkout -q -b "$BRANCH"
 mkdir -p agent-out
 heartbeat_start ""
-MODEL=$(pick_model --gemini)
+# Gemini waits for the Radar and Iris trial (docs/gemini-trial.md): a Gemini choice from HQ falls back to Claude.
+MODEL=$(pick_model)
 
 # ---- Bolt works
 # Documents the crew's defined agents left on this mission (a plan from the architect, say): into agent-in/.
