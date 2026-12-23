@@ -106,7 +106,9 @@ eight things in fifteen. In particular:
    with `node --env-file=.env.local <script>`. Read the models in `{{paths.models}}` and the queries the pages
    use so the documents have the shape the code expects. Seed the negative case as well as the positive one
    when the feature filters, matches or hides something. Timestamps that a page filters to "today" must be
-   relative to now.
+   relative to now. Seeds run in file-name order, on an empty emulator or over data an earlier seeding left,
+   so a seed must create every document it touches with `set()`, never `update()` a document another seed
+   makes.
    A spec may import `scripts/scout/fixtures.mjs` too, only to read what its flow wrote; the recorded run
    gives it the same environment as the app (`.env.local`), as the seeds have.
    **Keep a PR seed off the data the core specs count.** Every seed shares one database with the core
