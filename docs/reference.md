@@ -480,10 +480,13 @@ and defined agents), a `gemini-*` model starts `gemini -p` and any other starts 
 with `hq.mjs model <agent> --gemini`, which keeps a Gemini choice. Scout and the GitHub Actions workflows
 can only start Claude, so they ask without `--gemini`: HQ's Gemini choice is left out, the log says so
 (`Model from Agent HQ for scout: gemini-2.5-pro not used, …`), and they use their fallback model. A
-`gemini-*` set in `AGENT_MODEL_<AGENT>` or a table is not checked this way: it reaches those Claude-only
-runs as written, and Claude fails on it. A Gemini run needs the `gemini` CLI and its credential in the
-sandbox; without the CLI the run stops and says so. Spend gets a Gemini run's tokens and a cost worked out from the price table in
-`scripts/agents/usage.mjs` (`GEMINI_PRICES`; the CLI reports no cost), billed as `api`.
+`gemini-*` set in `AGENT_MODEL_SCOUT` or a table still reaches Scout: Scout stops before it starts the agent
+and says why, as the Playwright MCP server it needs can only be given to Claude. A `gemini-*` in
+`AGENT_MODEL_<AGENT>` for a workflow reaches Claude as written, and Claude fails on it. A defined agent on
+the web stops the same way whatever set its Gemini model: its run takes Bash, sub-agents and MCP servers
+away with Claude flags. A Gemini run needs the `gemini` CLI and its credential in the
+sandbox; without the CLI the run stops and says so. Spend gets a Gemini run's tokens and a cost worked out
+from the price table in `scripts/agents/usage.mjs` (`GEMINI_PRICES`; the CLI reports no cost), billed as `api`.
 
 On HQ's sandbox runs, `AGENT_EFFORT_<AGENT>` (`low`, `medium`, `high`, `xhigh` or `max`) sets the agent's
 effort level (`claude --effort`); unset, Claude uses its own default. The usage sent to HQ carries it as
