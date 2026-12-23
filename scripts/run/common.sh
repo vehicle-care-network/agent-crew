@@ -332,7 +332,10 @@ run_gemini() {
     FAIL_REASON="$NAME can't run on Gemini: ${err:-no policy was written}"
     die "$FAIL_REASON"
   fi
-  if ! jq -n --argjson t "$turns" '{model:{maxSessionTurns:$t}}' > "$conf/settings.json" 2>/dev/null; then
+  # Gemini CLI skips a system settings file (GEMINI_CLI_SYSTEM_SETTINGS_PATH) that root doesn't own, so the
+  # turn cap goes in the user settings of a home of the run's own (GEMINI_CLI_HOME), which it reads as is.
+  mkdir -p "$conf/.gemini"
+  if ! jq -n --argjson t "$turns" '{model:{maxSessionTurns:$t}}' > "$conf/.gemini/settings.json" 2>/dev/null; then
     rm -rf "$conf"
     die "Bad turn limit '$turns'"
   fi
@@ -340,7 +343,9 @@ run_gemini() {
   mkdir -p agent-out
   say "Gemini: $model, up to $turns turns${CLAUDE_MINUTES:+ and $CLAUDE_MINUTES minutes}"
   set +e
-  GEMINI_CLI_SYSTEM_SETTINGS_PATH="$conf/settings.json" ${CLAUDE_MINUTES:+timeout -k 30s ${CLAUDE_MINUTES}m} gemini -p "$prompt" --model "$model" --policy "$conf/policy.toml" --output-format stream-json "$@" < /dev/null > agent-out/claude.ndjson
+  # Headless, Gemini CLI stops in a folder it hasn't been told to trust; the checkout is the run's own, and the
+  # policy above is what limits the tools.
+  GEMINI_CLI_HOME="$conf" GEMINI_CLI_TRUST_WORKSPACE=true ${CLAUDE_MINUTES:+timeout -k 30s ${CLAUDE_MINUTES}m} gemini -p "$prompt" --model "$model" --policy "$conf/policy.toml" --output-format stream-json "$@" < /dev/null > agent-out/claude.ndjson
   CLAUDE_EXIT=$?
   set -e
   rm -rf "$conf"
