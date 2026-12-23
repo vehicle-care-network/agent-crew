@@ -14,6 +14,8 @@
 #                                  stand-in with the job token, so hq.mjs and usage.mjs work unchanged
 #   RUN_URL                        where a person reads this run's log (the mission in HQ)
 #   CLAUDE_CODE_OAUTH_TOKEN        or ANTHROPIC_API_KEY; HAS_SUBSCRIPTION_TOKEN for the Spend view
+#   GEMINI_API_KEY                 the key the gemini CLI reads, for an agent on a gemini-* model (run_gemini);
+#                                  with AGENT_ACCESS=web, a stand-in like the tokens above
 #   AGENT_MODEL_<AGENT>            optional default model (HQ's choice wins, as in the workflow)
 #   AGENT_EFFORT_<AGENT>           optional effort level (low, medium, high, xhigh, max); else Claude's own
 #   AGENT_HQ_BOT                   optional: the HQ App's slug (default vcn-agent-hq), as the repo variable;
@@ -294,21 +296,32 @@ run_claude() {
   elif [ "$CLAUDE_EXIT" -ne 0 ]; then warn "Claude exited $CLAUDE_EXIT"; fi
   return 0
 }
+# Prints why <name> can't run on Gemini here (no gemini CLI, then no GEMINI_API_KEY), or nothing when it can.
+# Always returns 0, so it is safe under set -e.
+#   gemini_unready <name> <model>
+gemini_unready() {
+  local name="$1" model="$2"
+  if ! command -v gemini >/dev/null; then
+    echo "$name's model is $model, but this sandbox has no gemini CLI. Choose a Claude model for $name in the Models card in HQ's Spend view, or add the gemini CLI to the sandbox."
+  elif [ -z "${GEMINI_API_KEY:-}" ]; then
+    echo "$name's model is $model, but this sandbox has no GEMINI_API_KEY. Choose a Claude model for $name in the Models card in HQ's Spend view, or add GEMINI_API_KEY to the sandbox."
+  fi
+  return 0
+}
 # Runs Gemini the way run_claude runs Claude, with the same arguments, files, CLAUDE_EXIT and timeout. What
 # limits it is written to a temp dir outside the checkout, so the agent can't edit it mid-run: the policy
 # (gemini-policy.mjs: the same tools allowed, every other denied; Gemini loads a --policy file only when its
 # name ends in .toml) and a system settings file with the turn cap (Gemini has no flag for it). Gemini takes
 # no effort level. stdin is closed: headless Gemini would add whatever it reads there to the prompt.
 #   run_gemini <task-for-spend> <prompt> <model> <max-turns> <claude-tools> [more gemini args...]
-# Never fails the script on Gemini's exit; dies when the policy or the turn cap can't be written.
+# Never fails the script on Gemini's exit; dies when the gemini CLI or GEMINI_API_KEY is missing, or when
+# the policy or the turn cap can't be written.
 run_gemini() {
   local task="$1" prompt="$2" model="$3" turns="$4" tools="$5"
   shift 5
   local conf err
-  if ! command -v gemini >/dev/null; then
-    FAIL_REASON="$NAME's model is $model, but this sandbox has no gemini CLI. Choose a Claude model for $NAME in the Models card in HQ's Spend view, or add the gemini CLI to the sandbox."
-    die "$FAIL_REASON"
-  fi
+  FAIL_REASON=$(gemini_unready "$NAME" "$model")
+  [ -z "$FAIL_REASON" ] || die "$FAIL_REASON"
   conf=$(mktemp -d)
   # A script that exits 0 without writing (run through a symlink, its main never runs) fails closed too.
   if ! err=$(node .crew/scripts/agents/gemini-policy.mjs "$tools" "$conf/policy.toml" 2>&1) || [ ! -s "$conf/policy.toml" ]; then

@@ -249,9 +249,10 @@ Bolt's `branch`, else the default branch), lays this repo into `.crew/` the way 
 runs the script with the request in `PARAMS` (the same JSON as the workflow input), `GITHUB_REPOSITORY`
 and a `GH_TOKEN` for the repo scoped to what that agent's workflow had (read; review, label and comment;
 push for Bolt, Patch and Rocket, who push with it as the HQ App, so the repo's workflows run on the push),
-the Claude credential, HQ's address and `RUN_URL` (the mission in HQ). Instead of GitHub's OIDC endpoint,
-HQ points `ACTIONS_ID_TOKEN_REQUEST_URL` at its own `/api/runner/id-token` with a job token, so `hq.mjs`
-and `usage.mjs` run unchanged. `DRY_RUN=1` stops before Claude and before anything is pushed or posted.
+the Claude credential (and `GEMINI_API_KEY` for an agent on a `gemini-*` model), HQ's address and
+`RUN_URL` (the mission in HQ). Instead of GitHub's OIDC endpoint, HQ points `ACTIONS_ID_TOKEN_REQUEST_URL`
+at its own `/api/runner/id-token` with a job token, so `hq.mjs` and `usage.mjs` run unchanged. `DRY_RUN=1`
+stops before Claude and before anything is pushed or posted.
 `common.sh` starts Gemini (`run_gemini`, `gemini -p`) in place of Claude when the agent's model is a
 `gemini-*` one (see [Models](#models)): the same tools as
 the Claude run, as a policy file that denies every other tool, and the turn cap as a settings file, both
@@ -390,8 +391,9 @@ HQ and no workflow.
 - `release.stagingBranch` (optional): the branch Rocket also force-pushes each release to, so the repo's
   staging site shows what is about to ship.
 - Secrets `CLAUDE_CODE_OAUTH_TOKEN` (or `ANTHROPIC_API_KEY`) on the repo or its organization, passed to the
-  crew by name (see Access), and the label `scout`. With Agent HQ: the variable `AGENT_HQ_URL`, the label
-  `agent`, the HQ GitHub App installed, and branch protection on `main`.
+  crew by name (see Access) (a `GEMINI_API_KEY` secret does nothing here: runs on GitHub Actions only start
+  Claude), and the label `scout`. With Agent HQ: the variable `AGENT_HQ_URL`, the label `agent`, the HQ
+  GitHub App installed, and branch protection on `main`.
 
 - `.claude/skills/crew/`: the `/crew` skill (above). It holds no copy of the briefs.
 
@@ -481,8 +483,9 @@ with `hq.mjs model <agent> --gemini`, which keeps a Gemini choice. Scout and the
 can only start Claude, so they ask without `--gemini`: HQ's Gemini choice is left out, the log says so
 (`Model from Agent HQ for scout: gemini-2.5-pro not used, …`), and they use their fallback model. A
 `gemini-*` set in `AGENT_MODEL_<AGENT>` or a table is not checked this way: it reaches those Claude-only
-runs as written, and Claude fails on it. A Gemini run needs the `gemini` CLI and its credential in the
-sandbox; without the CLI the run stops and says so.
+runs as written, and Claude fails on it. A Gemini run needs the `gemini` CLI and `GEMINI_API_KEY` in the
+sandbox, and a firewall that allows `generativelanguage.googleapis.com`. Without the CLI or the key, the run
+stops and says which is missing; an agent going over Nova's draft is left out instead, and Nova's run goes on.
 
 On HQ's sandbox runs, `AGENT_EFFORT_<AGENT>` (`low`, `medium`, `high`, `xhigh` or `max`) sets the agent's
 effort level (`claude --effort`); unset, Claude uses its own default. The usage sent to HQ carries it as

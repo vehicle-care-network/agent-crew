@@ -38,7 +38,7 @@ echo '{"type":"result","subtype":"success"}'
 `;
 const realGemini = spawnSync('bash', ['-c', 'command -v gemini']).status === 0;
 
-function run(tools, { exit = 0, before = '', turns = '120', link = false, call, gemini = true } = {}) {
+function run(tools, { exit = 0, before = '', turns = '120', link = false, call, gemini = true, key = true } = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'run-gemini-')));
   const repo = join(root, 'repo');
   const bin = join(root, 'bin');
@@ -56,6 +56,8 @@ echo "exit=$CLAUDE_EXIT"`;
   const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, FAKE_LOG: log, FAKE_EXIT: String(exit), GITHUB_REPOSITORY: 'someone/somewhere', GH_TOKEN: 'none', PARAMS: '{}' };
   delete env.AGENT_HQ_URL;
   delete env.CLAUDE_MINUTES;
+  if (key) env.GEMINI_API_KEY = 'test-key';
+  else delete env.GEMINI_API_KEY;
   const r = spawnSync('bash', ['-c', script], { cwd: repo, encoding: 'utf8', env, input: 'from stdin', timeout: 60 * 1000 });
   const read = (ext) => (existsSync(`${log}.${ext}`) ? readFileSync(`${log}.${ext}`, 'utf8') : null);
   return { ...r, out: r.stdout + r.stderr, repo, read };
@@ -149,24 +151,45 @@ test('run_agent starts claude with every argument for any other model', { skip }
 });
 
 test('a gemini-* model with no gemini CLI ends the run with a reason naming the model', { skip: skip || (realGemini && 'this machine has a real gemini') }, () => {
-  const r = run(IRIS, { gemini: false, call: `run_agent review "Review the PR" gemini-2.5-pro 120 "${IRIS}"` });
+  const r = run(IRIS, { gemini: false, key: false, call: `run_agent review "Review the PR" gemini-2.5-pro 120 "${IRIS}"` });
   assert.equal(r.status, 1, r.out);
   assert.match(r.stdout, /::error::\[Iris\] Iris's model is gemini-2\.5-pro, but this sandbox has no gemini CLI\. Choose a Claude model for Iris in the Models card in HQ's Spend view, or add the gemini CLI to the sandbox\./);
   assert.equal(r.read('claude-argv'), null, 'claude never ran');
   assert.doesNotMatch(r.stdout, /^exit=/m);
 });
 
-test("a draft agent on a gemini-* model with no gemini CLI leaves Nova's run going with her mock", { skip: skip || (realGemini && 'this machine has a real gemini') }, () => {
-  // draft_with from scripts/run/nova.sh, with `node` answering for the registry and HQ.
-  const def = { title: 'Penny', draft: true, produces: { name: 'copy', title: 'Copy deck' }, character: { voice: '' }, model: 'claude-opus-5-5', responsibility: 'COPY.md', limits: { turns: 10, minutes: 5 } };
-  const before = `NAME=Nova; DRAFT=null; mkdir -p agent-out; echo '<p>mock</p>' > agent-out/mock.html
-node() { case "$2" in get) echo '${JSON.stringify(def)}' ;; model) echo gemini-2.5-pro ;; esac; }
+// draft_with from scripts/run/nova.sh, with `node` answering for the registry and HQ.
+const PENNY = { title: 'Penny', draft: true, produces: { name: 'copy', title: 'Copy deck' }, character: { voice: '' }, model: 'claude-opus-5-5', responsibility: 'COPY.md', limits: { turns: 10, minutes: 5 } };
+const DRAFT_WITH = `NAME=Nova; DRAFT=null; mkdir -p agent-out; echo '<p>mock</p>' > agent-out/mock.html
+node() { case "$2" in get) echo '${JSON.stringify(PENNY)}' ;; model) echo gemini-2.5-pro ;; esac; }
 eval "$(sed -n '/^draft_with() {/,/^}/p' .crew/scripts/run/nova.sh)"`;
-  const r = run(IRIS, { gemini: false, before, call: 'draft_with penny; echo "draft=$DRAFT"' });
+
+test("a draft agent on a gemini-* model with no gemini CLI leaves Nova's run going with her mock", { skip: skip || (realGemini && 'this machine has a real gemini') }, () => {
+  const r = run(IRIS, { gemini: false, before: DRAFT_WITH, call: 'draft_with penny; echo "draft=$DRAFT"' });
   assert.equal(r.status, 0, r.out);
   assert.match(r.stdout, /::warning::\[Nova\] Penny's model is gemini-2\.5-pro, but this sandbox has no gemini CLI: the owner gets Nova's draft as she drew it/);
   assert.match(r.stdout, /^draft=null$/m);
   assert.equal(readFileSync(join(r.repo, 'agent-out/mock.html'), 'utf8'), '<p>mock</p>\n');
+  assert.equal(r.read('claude-argv'), null, 'claude never ran');
+  assert.doesNotMatch(r.stdout, /::error::/);
+});
+
+test('a gemini-* model with the gemini CLI but no GEMINI_API_KEY ends the run with a reason naming the key', { skip }, () => {
+  const r = run(IRIS, { key: false, call: `run_agent review "Review the PR" gemini-2.5-pro 120 "${IRIS}"` });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.stdout, /::error::\[Iris\] Iris's model is gemini-2\.5-pro, but this sandbox has no GEMINI_API_KEY\. Choose a Claude model for Iris in the Models card in HQ's Spend view, or add GEMINI_API_KEY to the sandbox\./);
+  assert.equal(r.read('argv'), null, 'gemini never ran');
+  assert.equal(r.read('claude-argv'), null, 'claude never ran');
+  assert.doesNotMatch(r.stdout, /^exit=/m);
+});
+
+test("a draft agent on a gemini-* model with no GEMINI_API_KEY leaves Nova's run going with her mock", { skip }, () => {
+  const r = run(IRIS, { key: false, before: DRAFT_WITH, call: 'draft_with penny; echo "draft=$DRAFT"' });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.stdout, /::warning::\[Nova\] Penny's model is gemini-2\.5-pro, but this sandbox has no GEMINI_API_KEY: the owner gets Nova's draft as she drew it/);
+  assert.match(r.stdout, /^draft=null$/m);
+  assert.equal(readFileSync(join(r.repo, 'agent-out/mock.html'), 'utf8'), '<p>mock</p>\n');
+  assert.equal(r.read('argv'), null, 'gemini never ran');
   assert.equal(r.read('claude-argv'), null, 'claude never ran');
   assert.doesNotMatch(r.stdout, /::error::/);
 });
