@@ -38,7 +38,7 @@ echo '{"type":"result","subtype":"success"}'
 `;
 const realGemini = spawnSync('bash', ['-c', 'command -v gemini']).status === 0;
 
-function run(tools, { exit = 0, before = '', turns = '120', link = false, call, gemini = true } = {}) {
+function run(tools, { exit = 0, before = '', turns = '120', link = false, call, gemini = true, agent = 'iris' } = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'run-gemini-')));
   const repo = join(root, 'repo');
   const bin = join(root, 'bin');
@@ -50,7 +50,7 @@ function run(tools, { exit = 0, before = '', turns = '120', link = false, call, 
   writeFileSync(join(bin, 'claude'), FAKE_CLAUDE);
   for (const f of readdirSync(bin)) chmodSync(join(bin, f), 0o755);
   const log = join(root, 'fake');
-  const script = `AGENT=iris; . .crew/scripts/run/common.sh; ${before}
+  const script = `AGENT=${agent}; . .crew/scripts/run/common.sh; ${before}
 ${call ?? `run_gemini review "Review the PR" gemini-test ${turns} "${tools}" --extra arg`}
 echo "exit=$CLAUDE_EXIT"`;
   const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, FAKE_LOG: log, FAKE_EXIT: String(exit), GITHUB_REPOSITORY: 'someone/somewhere', GH_TOKEN: 'none', PARAMS: '{}' };
@@ -148,6 +148,45 @@ test('run_agent starts claude with every argument for any other model', { skip }
   assert.match(r.stdout, /^exit=0$/m);
 });
 
+const SCOUT = 'Bash,Read,Write,Edit,Glob,Grep,mcp__playwright'; // scripts/run/scout.sh
+const SCOUT_CALL = (model) => `run_agent qa "Explore" ${model} 150 "${SCOUT}" --mcp-config .crew/scout/mcp.json`;
+const SCOUT_REFUSED = /::error::\[Scout\] Scout's model is gemini-test, but Scout can't run on Gemini: Scout drives the browser through the Playwright MCP server, which this run can only give Claude\. Choose a Claude model for Scout in AGENT_MODEL_SCOUT or in \.github\/agents\/models\.default\.json\./;
+
+test('run_agent refuses a gemini-* model for Scout, naming the MCP server', { skip }, () => {
+  const r = run(SCOUT, { agent: 'scout', call: SCOUT_CALL('gemini-test') });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.stdout, SCOUT_REFUSED);
+  assert.equal(r.read('argv'), null, 'gemini never ran');
+  assert.equal(r.read('claude-argv'), null, 'claude never ran');
+  assert.doesNotMatch(r.stdout, /^exit=/m);
+});
+
+test('run_agent refuses a gemini-* model on the web', { skip }, () => {
+  const r = run(IRIS, { before: 'AGENT_ACCESS=web', call: `run_agent review "Review the PR" gemini-test 120 "${IRIS}" ${WEB_EXTRAS}` });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.stdout, /::error::\[Iris\] Iris's model is gemini-test, but Iris can't run on Gemini on the web: a web run takes away Bash, sub-agents and MCP servers with Claude flags, which Gemini doesn't take\. Choose a Claude model for Iris in the Models card in HQ's Spend view\./);
+  assert.equal(r.read('argv'), null, 'gemini never ran');
+  assert.equal(r.read('claude-argv'), null, 'claude never ran');
+  assert.doesNotMatch(r.stdout, /^exit=/m);
+});
+
+test("Scout's refusal comes before the missing-CLI one", { skip }, () => {
+  const r = run(SCOUT, { agent: 'scout', gemini: false, call: SCOUT_CALL('gemini-test') });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.stdout, SCOUT_REFUSED);
+  assert.doesNotMatch(r.stdout, /no gemini CLI/);
+});
+
+test('Scout on a Claude model still gets every argument', { skip }, () => {
+  const r = run(SCOUT, { agent: 'scout', call: SCOUT_CALL('claude-sonnet-5-5') });
+  assert.equal(r.status, 0, r.out);
+  assert.equal(r.read('argv'), null, 'gemini never ran');
+  const argv = r.read('claude-argv').split('\0').slice(0, -1);
+  assert.deepEqual(argv.slice(0, 4), ['-p', 'Explore', '--model', 'claude-sonnet-5-5']);
+  assert.deepEqual(argv.slice(-2), ['--mcp-config', '.crew/scout/mcp.json']);
+  assert.match(r.stdout, /^exit=0$/m);
+});
+
 test('a gemini-* model with no gemini CLI ends the run with a reason naming the model', { skip: skip || (realGemini && 'this machine has a real gemini') }, () => {
   const r = run(IRIS, { gemini: false, call: `run_agent review "Review the PR" gemini-2.5-pro 120 "${IRIS}"` });
   assert.equal(r.status, 1, r.out);
@@ -171,10 +210,10 @@ eval "$(sed -n '/^draft_with() {/,/^}/p' .crew/scripts/run/nova.sh)"`;
   assert.doesNotMatch(r.stdout, /::error::/);
 });
 
-test('no run script but common.sh and scout.sh calls run_claude: the others go through run_agent', () => {
+test('no run script but common.sh calls run_claude: the others go through run_agent', () => {
   const dir = join(here, '../run');
   const callers = readdirSync(dir)
-    .filter((f) => f.endsWith('.sh') && f !== 'common.sh' && f !== 'scout.sh')
+    .filter((f) => f.endsWith('.sh') && f !== 'common.sh')
     .filter((f) => readFileSync(join(dir, f), 'utf8').split('\n').some((line) => /\brun_claude\b/.test(line.replace(/#.*/, ''))));
   assert.deepEqual(callers, []);
 });

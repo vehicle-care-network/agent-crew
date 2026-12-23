@@ -482,8 +482,11 @@ only start Claude, and Bolt, Patch and Rocket wait until Gemini has been tried o
 ([gemini-trial.md](gemini-trial.md)), so they ask without `--gemini`: HQ's Gemini choice is left out, the
 log says so (`Model from Agent HQ for scout: gemini-2.5-pro not used, …`), and they use their fallback
 model. A `gemini-*` set in `AGENT_MODEL_<AGENT>` or a table is not checked this way: it reaches those runs
-as written. On Scout and the workflows Claude fails on it; on Bolt, Patch and Rocket it starts Gemini,
-which is how an operator can try one of them in a single sandbox before the gate is lifted. A Gemini run needs the `gemini` CLI and its credential in the
+as written. Scout then stops before it starts the agent and says why, as the Playwright MCP server it needs
+can only be given to Claude. On the workflows Claude fails on it. On Bolt, Patch and Rocket it starts
+Gemini, which is how an operator can try one of them in a single sandbox before the gate is lifted. A
+defined agent on the web stops whatever set its Gemini model: its run takes Bash, sub-agents and MCP
+servers away with Claude flags. A Gemini run needs the `gemini` CLI and its credential in the
 sandbox; without the CLI the run stops and says so.
 
 On HQ's sandbox runs, `AGENT_EFFORT_<AGENT>` (`low`, `medium`, `high`, `xhigh` or `max`) sets the agent's
