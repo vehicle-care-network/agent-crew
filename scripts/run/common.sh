@@ -15,7 +15,7 @@
 #   RUN_URL                        where a person reads this run's log (the mission in HQ)
 #   CLAUDE_CODE_OAUTH_TOKEN        or ANTHROPIC_API_KEY; HAS_SUBSCRIPTION_TOKEN for the Spend view
 #   GEMINI_API_KEY                 the key the gemini CLI reads, for an agent on a gemini-* model (run_gemini);
-#                                  with AGENT_ACCESS=web, a stand-in like the tokens above
+#                                  never read on the web: run_agent refuses a gemini-* model there
 #   AGENT_MODEL_<AGENT>            optional default model (HQ's choice wins, as in the workflow)
 #   AGENT_EFFORT_<AGENT>           optional effort level (low, medium, high, xhigh, max); else Claude's own
 #   AGENT_HQ_BOT                   optional: the HQ App's slug (default vcn-agent-hq), as the repo variable;
