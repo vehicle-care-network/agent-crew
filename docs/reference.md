@@ -489,7 +489,10 @@ and any other starts `claude -p`. Iris, Nova, Radar and defined agents ask HQ wi
 only start Claude, and Bolt, Patch and Rocket wait until Gemini has been tried on Radar and Iris
 ([gemini-trial.md](gemini-trial.md)), so they ask without `--gemini`: HQ's Gemini choice is left out, the
 log says so (`Model from Agent HQ for scout: gemini-2.5-pro not used, …`), and they use their fallback
-model. A `gemini-*` set in `AGENT_MODEL_<AGENT>` or a table is not checked this way: it reaches those runs
+model. HQ's answer also names the model's company (`anthropic`, `google`); a choice that company doesn't
+make (a `gemini-*` model HQ says is Anthropic's) is left out the same way, with a log line that names the
+company. An `openai` choice is left out too, as no run can start it yet. A `gemini-*` set in
+`AGENT_MODEL_<AGENT>` or a table is not checked this way: it reaches those runs
 as written. Scout then stops before it starts the agent and says why, as the Playwright MCP server it needs
 can only be given to Claude. On the workflows Claude fails on it. On Bolt, Patch and Rocket it starts
 Gemini, which is how an operator can try one of them in a single sandbox before the gate is lifted. A
