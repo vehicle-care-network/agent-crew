@@ -59,8 +59,9 @@ test('reads a Gemini run: the main model, turns, duration and uncached tokens, b
     tokens: { input: 13407, output: 140, cacheRead: 0, cacheWrite: 0 },
   });
   assert.deepEqual(unpriced, []);
-  // Each model at its own price: flash-lite 2470 × $0.30 + 33 × $2.50, flash 10937 × $1.50 + 107 × $7.50, per million.
-  assert.ok(Math.abs(costUsd - 0.0180315) < 1e-9, `cost ${costUsd}`);
+  // Each model at its own price on the run's date (2026-12-23, Gemini 3.8 Flash at half price): flash-lite
+  // 2470 × $0.30 + 33 × $2.50, flash 10937 × $0.75 + 107 × $3.75, per million.
+  assert.ok(Math.abs(costUsd - 0.0094275) < 1e-9, `cost ${costUsd}`);
 });
 
 test("reads a failed Gemini run's error", () => {
@@ -100,8 +101,25 @@ test('geminiCost prices uncached input, cached input and output, longest prefix 
   assert.equal(geminiCost('gemini-9-unknown', { input: 1, cacheRead: 0, output: 0 }), null);
 });
 
+test('geminiCost takes the price of the period the run is in', () => {
+  const tokens = { input: 1e6, cacheRead: 1e6, output: 1e6 };
+  // Gemini 3.8 Flash is at half price through 2026-12-31: $0.75 + $0.075 + $3.75, then $1.50 + $0.15 + $7.50.
+  assert.equal(geminiCost('gemini-3.8-flash', tokens, new Date('2026-12-31T23:59:59Z')), 4.575);
+  assert.equal(geminiCost('gemini-3.8-flash', tokens, new Date('2027-01-01T00:00:00Z')), 9.15);
+  assert.equal(geminiCost('gemini-3.6-flash', tokens, '2027-03-01T00:00:00Z'), 9.15);
+});
+
+test('prices the models the flash and pro aliases route to, and the older ones still served', () => {
+  const tokens = { input: 1e6, cacheRead: 0, output: 1e6 };
+  // The live smoke test on 2026-12-23: gemini-flash-latest ran as gemini-3-flash-preview.
+  assert.equal(geminiCost('gemini-3-flash-preview', tokens), 3.5);
+  assert.equal(geminiCost('gemini-2.5-flash-lite', tokens), 0.5);
+  assert.equal(geminiCost('gemini-helium', tokens), 9);
+  assert.equal(geminiCost('gemini-4-hydrogen', tokens), 9);
+});
+
 test("logs a Gemini run's cost, model and billing", () => {
-  assert.match(usageOutput(fixture('gemini-execution.json')), /^\[Usage\] bolt build: \$0\.02, 1 turns, gemini-3\.8-flash, api$/);
+  assert.match(usageOutput(fixture('gemini-execution.json')), /^\[Usage\] bolt build: \$0\.01, 1 turns, gemini-3\.8-flash, api$/);
 });
 
 test('logs which model had no price, so a $0.00 is explained', () => {

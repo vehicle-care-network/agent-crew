@@ -45,28 +45,45 @@ export function readClaude(messages) {
 
 /**
  * Gemini API Standard paid-tier prices, USD per million tokens, keyed by model name prefix (the longest
- * matching prefix wins). Read from https://ai.google.dev/gemini-api/docs/pricing on 2026-12-23. Where a
- * model is tiered by prompt size, this is the rate for prompts up to 200k tokens: the CLI's stats are per
- * session, so the >200k tier can't be told apart. Gemini 3.6/3.8 Flash are at half price until 2026-12-31;
- * these are their rates from 2027-01-01.
+ * matching prefix wins). Read from Google's pricing page (https://ai.google.dev/gemini-api/docs/pricing, now
+ * served at https://aistudio.google.com/docs/pricing) on 2026-12-23. Where a model is tiered by prompt size, this
+ * is the rate for prompts up to 200k tokens: the CLI's stats are per session, so the >200k tier can't be told
+ * apart. A model whose price changes on a date has a list of periods, each with the date it ends (`until`,
+ * exclusive) but the last: Gemini 3.6/3.8 Flash are at half price through 2026-12-31. `gemini-flash-latest` and
+ * `gemini-pro-latest` are aliases: the CLI's stats name the model they routed to, and that is what is priced.
  */
 export const GEMINI_PRICES = {
   'gemini-4-carbon': { input: 4, cachedInput: 0.2, output: 20 },
   'gemini-4-neon': { input: 3, cachedInput: 0.15, output: 15 },
-  'gemini-3.8-flash': { input: 1.5, cachedInput: 0.15, output: 7.5 },
-  'gemini-3.6-flash': { input: 1.5, cachedInput: 0.15, output: 7.5 },
+  'gemini-4-hydrogen': { input: 1.5, cachedInput: 0.075, output: 7.5 },
+  'gemini-helium': { input: 1.5, cachedInput: 0.075, output: 7.5 },
+  'gemini-3.8-flash': [
+    { until: '2027-01-01', input: 0.75, cachedInput: 0.075, output: 3.75 },
+    { input: 1.5, cachedInput: 0.15, output: 7.5 },
+  ],
+  'gemini-3.6-flash': [
+    { until: '2027-01-01', input: 0.75, cachedInput: 0.075, output: 3.75 },
+    { input: 1.5, cachedInput: 0.15, output: 7.5 },
+  ],
   'gemini-3.5-flash-lite': { input: 0.3, cachedInput: 0.03, output: 2.5 },
   'gemini-3.1-pro': { input: 2, cachedInput: 0.2, output: 12 },
   'gemini-3.1-flash-lite': { input: 0.25, cachedInput: 0.025, output: 1.5 },
+  'gemini-3-flash-preview': { input: 0.5, cachedInput: 0.05, output: 3 },
+  'gemini-2.5-flash-lite': { input: 0.1, cachedInput: 0.01, output: 0.4 },
 };
 
-/** What `tokens` ({ input: uncached, cacheRead, output }) cost on `model`, or null when it has no price. */
-export function geminiCost(model, tokens) {
+/**
+ * What `tokens` ({ input: uncached, cacheRead, output }) cost on `model` at the time `at` (the run's, so a run is
+ * priced as it was billed), or null when it has no price.
+ */
+export function geminiCost(model, tokens, at = new Date()) {
   const key = Object.keys(GEMINI_PRICES)
     .filter((prefix) => model.startsWith(prefix))
     .sort((a, b) => b.length - a.length)[0];
   if (!key) return null;
-  const p = GEMINI_PRICES[key];
+  const entry = GEMINI_PRICES[key];
+  const when = (at instanceof Date ? at : new Date(at)).getTime();
+  const p = Array.isArray(entry) ? (entry.find((e) => !e.until || when < Date.parse(e.until)) ?? entry.at(-1)) : entry;
   return (tokens.input * p.input + tokens.cacheRead * p.cachedInput + tokens.output * p.output) / 1e6;
 }
 
@@ -88,10 +105,13 @@ export function readGemini(messages) {
   let model = init?.model ?? 'unknown';
   if (model === 'auto' && used.length) model = used.toSorted(([, a], [, b]) => b.total_tokens - a.total_tokens)[0][0];
   const perModel = used.length ? used : [[model, stats]];
+  // Priced at the time the run ended, as Google billed it; a stream without times is priced now.
+  const stamp = Date.parse(result.timestamp ?? init?.timestamp ?? '');
+  const at = Number.isNaN(stamp) ? new Date() : new Date(stamp);
   let costUsd = 0;
   const unpriced = [];
   for (const [name, s] of perModel) {
-    const cost = geminiCost(name, geminiTokens(s));
+    const cost = geminiCost(name, geminiTokens(s), at);
     if (cost === null) unpriced.push(name);
     else costUsd += cost;
   }

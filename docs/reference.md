@@ -477,6 +477,12 @@ missing from both tables, or when the repo's file is not a valid JSON object; th
 its own default. A change in HQ reaches the next
 run of every agent in every repo. Without an HQ, the variable is how you choose.
 
+Radar and Scout can have a model of their own for each task (Setup › Models › Set Radar per task). Their
+sandbox runs ask HQ by the task's key, `radar:<mode>` or `scout:<mode>` (`MODEL_KEY`, which `pick_model`
+and `pick_effort` use in place of the agent's name), and HQ answers with the task's own choice, else its
+default, else the agent's. The fallbacks after HQ are the agent's: `AGENT_MODEL_RADAR`, then the tables'
+`radar`.
+
 The model's name decides which CLI runs it. On HQ's sandbox runs, a `gemini-*` model starts `gemini -p`
 and any other starts `claude -p`. Iris, Nova, Radar and defined agents ask HQ with
 `hq.mjs model <agent> --gemini`, which keeps a Gemini choice. Scout and the GitHub Actions workflows can
@@ -492,10 +498,13 @@ servers away with Claude flags. A Gemini run needs the `gemini` CLI and `GEMINI_
 that allows `generativelanguage.googleapis.com`. Without the CLI or the key, the run stops and says which is
 missing; an agent going over Nova's draft is left out instead, and Nova's run goes on.
 Spend gets a Gemini run's tokens and a cost worked out from the price table in
-`scripts/agents/usage.mjs` (`GEMINI_PRICES`; the CLI reports no cost), billed as `api`.
+`scripts/agents/usage.mjs` (`GEMINI_PRICES`; the CLI reports no cost), billed as `api`. Each model the run
+routed to is priced at the rate of the day the run ended, so a price that changes on a date (Gemini 3.6 and
+3.8 Flash are at half price through 2026-12-31) is counted as Google billed it.
 
-On HQ's sandbox runs, `AGENT_EFFORT_<AGENT>` (`low`, `medium`, `high`, `xhigh` or `max`) sets the agent's
-effort level (`claude --effort`); unset, Claude uses its own default. The usage sent to HQ carries it as
+On HQ's sandbox runs, the effort level picked in HQ for the run's agent or task (`hq.mjs effort <key>`), else
+`AGENT_EFFORT_<AGENT>` (`low`, `medium`, `high`, `xhigh` or `max`), sets the agent's effort level
+(`claude --effort`); with neither, Claude uses its own default. The usage sent to HQ carries it as
 `effort` when set. A Gemini run takes no effort level and ignores it.
 
 ## Releasing the crew
