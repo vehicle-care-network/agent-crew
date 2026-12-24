@@ -257,18 +257,24 @@ upstream_note() {
 # scripts/run/models.default.json (the one place the crew's defaults live); `hq.mjs model --default` walks
 # that order, as the workflows can too, and fails for an agent missing from the table.
 #   pick_model [--gemini]
+# A run of one task of Radar or Scout sets MODEL_KEY to agent:task (radar:study, scout:pr) first: HQ answers it
+# with the task's own choice in Setup › Models, else the task's default, else the agent's; the fallbacks after HQ
+# are the agent's.
 # --gemini keeps HQ's gemini-* choice: the run starts its CLI with run_agent. Scout calls it without the flag
 # because it can only start Claude (Playwright MCP), so a Gemini choice from HQ falls back there; a Gemini from
 # AGENT_MODEL_SCOUT or a table reaches run_agent, which refuses it. Bolt, Patch and Rocket call it without the
 # flag too until Gemini has been tried on Radar and Iris (docs/gemini-trial.md).
 pick_model() {
   local chosen
-  chosen=$(node "$HQ_MJS" model "$AGENT" --default "$@") || die "No default model for $AGENT (see the error above)" >&2
+  chosen=$(node "$HQ_MJS" model "${MODEL_KEY:-$AGENT}" --default "$@") || die "No default model for $AGENT (see the error above)" >&2
   echo "$chosen"
 }
-# The effort level set for this agent (AGENT_EFFORT_<AGENT>), else empty: Claude uses its own default.
+# The effort level picked in HQ for this run (its MODEL_KEY, else the agent), else AGENT_EFFORT_<AGENT>, else
+# empty: Claude uses its own default.
 pick_effort() {
-  local var="AGENT_EFFORT_$(tr '[:lower:]' '[:upper:]' <<<"$AGENT")"
+  local var="AGENT_EFFORT_$(tr '[:lower:]' '[:upper:]' <<<"$AGENT")" chosen
+  chosen=$(node "$HQ_MJS" effort "${MODEL_KEY:-$AGENT}" 2>/dev/null) || chosen=""
+  if [ -n "$chosen" ]; then echo "$chosen"; return 0; fi
   case "${!var:-}" in
     "") ;;
     low|medium|high|xhigh|max) echo "${!var}" ;;
@@ -314,17 +320,25 @@ gemini_unready() {
 # Runs Gemini the way run_claude runs Claude, with the same arguments, files, CLAUDE_EXIT and timeout. What
 # limits it is written to a temp dir outside the checkout, so the agent can't edit it mid-run: the policy
 # (gemini-policy.mjs: the same tools allowed, every other denied; Gemini loads a --policy file only when its
-# name ends in .toml) and a system settings file with the turn cap (Gemini has no flag for it). Gemini takes
-# no effort level. stdin is closed: headless Gemini would add whatever it reads there to the prompt.
+# name ends in .toml) and, in a home of the run's own (GEMINI_CLI_HOME), a user settings file with the turn
+# cap and ignoreLocalEnv (Gemini has no flags for them, and skips a system settings file root doesn't own).
+# Headless, Gemini stops in a folder it isn't told to trust, and a trusted one gets to load its own .gemini/
+# (settings that override the cap, MCP servers, hooks, extensions) and .env: a checkout with a .gemini/
+# doesn't run on Gemini, and ignoreLocalEnv keeps the checkout's .env out (it could point the key at another
+# address). Gemini takes no effort level. stdin is closed: headless Gemini would add whatever it reads there to the prompt.
 #   run_gemini <task-for-spend> <prompt> <model> <max-turns> <claude-tools> [more gemini args...]
-# Never fails the script on Gemini's exit; dies when the gemini CLI or GEMINI_API_KEY is missing, or when
-# the policy or the turn cap can't be written.
+# Never fails the script on Gemini's exit; dies when the gemini CLI or GEMINI_API_KEY is missing, when the
+# checkout has its own .gemini/, or when the policy or the turn cap can't be written.
 run_gemini() {
   local task="$1" prompt="$2" model="$3" turns="$4" tools="$5"
   shift 5
   local conf err
   FAIL_REASON=$(gemini_unready "$NAME" "$model")
   [ -z "$FAIL_REASON" ] || die "$FAIL_REASON"
+  if [ -e .gemini ] || [ -L .gemini ]; then
+    FAIL_REASON="$NAME can't run on Gemini in this checkout: it has its own .gemini/, which Gemini CLI would load in a trusted folder (settings over the crew's limits, MCP servers, hooks). Choose a Claude model for $NAME in HQ, or remove .gemini/ from the branch."
+    die "$FAIL_REASON"
+  fi
   conf=$(mktemp -d)
   # A script that exits 0 without writing (run through a symlink, its main never runs) fails closed too.
   if ! err=$(node .crew/scripts/agents/gemini-policy.mjs "$tools" "$conf/policy.toml" 2>&1) || [ ! -s "$conf/policy.toml" ]; then
@@ -332,7 +346,8 @@ run_gemini() {
     FAIL_REASON="$NAME can't run on Gemini: ${err:-no policy was written}"
     die "$FAIL_REASON"
   fi
-  if ! jq -n --argjson t "$turns" '{model:{maxSessionTurns:$t}}' > "$conf/settings.json" 2>/dev/null; then
+  mkdir -p "$conf/.gemini"
+  if ! jq -n --argjson t "$turns" '{model:{maxSessionTurns:$t},advanced:{ignoreLocalEnv:true}}' > "$conf/.gemini/settings.json" 2>/dev/null; then
     rm -rf "$conf"
     die "Bad turn limit '$turns'"
   fi
@@ -340,7 +355,7 @@ run_gemini() {
   mkdir -p agent-out
   say "Gemini: $model, up to $turns turns${CLAUDE_MINUTES:+ and $CLAUDE_MINUTES minutes}"
   set +e
-  GEMINI_CLI_SYSTEM_SETTINGS_PATH="$conf/settings.json" ${CLAUDE_MINUTES:+timeout -k 30s ${CLAUDE_MINUTES}m} gemini -p "$prompt" --model "$model" --policy "$conf/policy.toml" --output-format stream-json "$@" < /dev/null > agent-out/claude.ndjson
+  GEMINI_CLI_HOME="$conf" GEMINI_CLI_TRUST_WORKSPACE=true ${CLAUDE_MINUTES:+timeout -k 30s ${CLAUDE_MINUTES}m} gemini -p "$prompt" --model "$model" --policy "$conf/policy.toml" --output-format stream-json "$@" < /dev/null > agent-out/claude.ndjson
   CLAUDE_EXIT=$?
   set -e
   rm -rf "$conf"

@@ -19,6 +19,8 @@ cd "$(dirname "$0")/../../.." && . .crew/scripts/run/common.sh
 
 MODE=$(param mode); MODE="${MODE:-triage}"
 case "$MODE" in label|triage|study|audit|fake|diagnose) ;; *) die "Unknown mode '$MODE'" ;; esac
+# Each mode can have its own model and effort in HQ (Setup › Models › Set Radar per task).
+MODEL_KEY="radar:$MODE"
 mkdir -p radar-out
 crew_render
 

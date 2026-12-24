@@ -9,9 +9,10 @@
  *   node .crew/scripts/agents/hq.mjs ideas-post <file> <scope>     # sends Radar's ideas
  *   node .crew/scripts/agents/hq.mjs github-token                  # prints a token to push as the HQ App (Bolt, Patch)
  *   node .crew/scripts/agents/hq.mjs qa running|error              # Scout: the run started / broke before results (env PR_NUMBER, HEAD_SHA, RUN_URL; MISSION_ID for a smoke test)
- *   node .crew/scripts/agents/hq.mjs model <agent> [--gemini]      # prints the model chosen for the agent in HQ (empty when none; never fails). Without --gemini, a gemini-* choice is left out: the caller can only start Claude
- *   node .crew/scripts/agents/hq.mjs model <agent> --default [--gemini]   # the same, else AGENT_MODEL_<AGENT>, else the repo's .github/agents/models.default.json, else the crew's scripts/run/models.default.json (fails when none)
+ *   node .crew/scripts/agents/hq.mjs model <key> [--gemini]        # prints the model chosen in HQ for <key>, an agent (radar) or one of its tasks (radar:study), which HQ answers with the task's own choice, else the agent's (empty when none; never fails). Without --gemini, a gemini-* choice is left out: the caller can only start Claude
+ *   node .crew/scripts/agents/hq.mjs model <key> --default [--gemini]   # the same, else AGENT_MODEL_<AGENT>, else the repo's .github/agents/models.default.json, else the crew's scripts/run/models.default.json, all by the key's agent (fails when none)
  *   (the two flags come in either order)
+ *   node .crew/scripts/agents/hq.mjs effort <key>                  # prints the effort chosen in HQ for <key> (low|medium|high|xhigh|max; empty when none or HQ can't be reached; never fails)
  *   node .crew/scripts/agents/hq.mjs specs-pull                    # Scout in a sandbox: the specs HQ kept from this PR's previous run (env PR_NUMBER) or for this saved smoke test (env SCENARIO_ID), into e2e/scout; prints the count
  *   node .crew/scripts/agents/hq.mjs fakes-pull <dir>              # Scout: the repo's fake services from HQ's Fakes page, one <name>.json each; prints the count (never fails)
  *   node .crew/scripts/agents/hq.mjs fake-post <fakeId> <file>     # Radar: the fake it drafted from the code
@@ -49,7 +50,9 @@ async function idToken() {
 // defaults (.github/agents/models.default.json, when it has one), then the crew's. Prints the model and
 // exits; an agent missing from every table fails, so no run starts unpinned.
 const REPO_MODELS = '.github/agents/models.default.json';
-function printModel(agent, chosen) {
+function printModel(key, chosen) {
+  // A task's key (radar:study) falls back by its agent's name: the tables and AGENT_MODEL_* are per agent.
+  const agent = String(key).split(':')[0];
   if (!rest.includes('--default')) {
     process.stdout.write(chosen);
     process.exit(0);
@@ -94,6 +97,7 @@ async function post(path, body) {
 if (!hq) {
   // No Agent HQ: nothing to ask and nobody to tell.
   if (command === 'model') printModel(missionId, '');
+  if (command === 'effort') process.exit(0);
   if (command === 'ideas-known') {
     console.log('[]');
     process.exit(0);
@@ -121,47 +125,60 @@ if (!hq) {
   );
 }
 
-if (command === 'model') {
-  // The model you picked for this agent in HQ (Spend › Models). Prints nothing when none is saved or HQ
-  // can't be reached, so the workflow falls back to its repo variable and default. Never fails the job
-  // (except with --default, for an agent that has no default: see printModel).
-  // With --gemini the caller can start Gemini too (the sandbox run scripts, through run_agent), so HQ's
-  // gemini-* choice is kept; without it (Scout, the workflows) it is left out and the fallback applies.
-  // HQ also names the model's company; when it does, a model that company doesn't make is left out too.
-  // An HQ from before it said the company is judged by the name alone. No run starts OpenAI's models yet.
-  const agent = missionId;
-  const gemini = rest.includes('--gemini');
-  const GEMINI = /^gemini-[a-z0-9.-]+$/;
-  const MAKES = { anthropic: /^claude-/, google: /^gemini-/, openai: /^gpt-/ };
-  const makes = (name) => Object.hasOwn(MAKES, company) && MAKES[company].test(name);
-  let model = '';
-  let ignored = '';
-  let company = '';
+// What HQ answers for a run of `key` (an agent, or one task of Radar or Scout): { model, company, effort },
+// or null when it can't be reached or refuses. Waits at most 15 s for each request.
+async function agentConfig(key) {
   try {
     const { ACTIONS_ID_TOKEN_REQUEST_URL: url, ACTIONS_ID_TOKEN_REQUEST_TOKEN: token } = process.env;
     const oidc = await fetch(`${url}&audience=agent-hq`, { headers: { Authorization: `bearer ${token}` }, signal: AbortSignal.timeout(15000) });
     const res = await fetch(`${hq}/api/agents/config`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${(await oidc.json()).value}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ agent }),
+      body: JSON.stringify({ agent: key }),
       signal: AbortSignal.timeout(15000),
     });
-    const answer = res.ok ? await res.json() : {};
-    const chosen = String(answer.model || '');
-    company = chosen ? String(answer.company || '').toLowerCase() : '';
-    if (company && !makes(chosen)) ignored = chosen;
-    else if (/^claude-[a-z0-9-]+$/.test(chosen) || (gemini && GEMINI.test(chosen))) model = chosen;
-    else if (chosen) ignored = chosen;
+    return res.ok ? await res.json() : null;
   } catch {
-    // fall through: no choice
+    return null;
   }
+}
+
+if (command === 'model') {
+  // The model you picked in HQ (Setup › Models) for this agent, or for this task of it: HQ answers a task's key
+  // with the task's own choice, else its default, else the agent's. Prints nothing when none is saved or HQ
+  // can't be reached, so the workflow falls back to its repo variable and default. Never fails the job
+  // (except with --default, for an agent that has no default: see printModel).
+  // With --gemini the caller can start Gemini too (the sandbox run scripts, through run_agent), so HQ's
+  // gemini-* choice is kept; without it (Scout, the workflows) it is left out and the fallback applies.
+  // HQ also names the model's company; when it does, a model that company doesn't make is left out too.
+  // An HQ from before it said the company is judged by the name alone. No run starts OpenAI's models yet.
+  const key = missionId;
+  const gemini = rest.includes('--gemini');
+  const GEMINI = /^gemini-[a-z0-9.-]+$/;
+  const MAKES = { anthropic: /^claude-/, google: /^gemini-/, openai: /^gpt-/ };
+  const makes = (name) => Object.hasOwn(MAKES, company) && MAKES[company].test(name);
+  let model = '';
+  let ignored = '';
+  const answer = (await agentConfig(key)) || {};
+  const chosen = String(answer.model || '');
+  const company = chosen ? String(answer.company || '').toLowerCase() : '';
+  if (company && !makes(chosen)) ignored = chosen;
+  else if (/^claude-[a-z0-9-]+$/.test(chosen) || (gemini && GEMINI.test(chosen))) model = chosen;
+  else if (chosen) ignored = chosen;
   let said = model || 'none saved';
   if (ignored && company && !makes(ignored)) said = `'${ignored.slice(0, 60)}' not used, HQ says it is ${company.slice(0, 40)}'s; using the fallback model`;
   else if (ignored && company === 'openai') said = `'${ignored.slice(0, 60)}' not used, this run can't start openai models; using the fallback model`;
   else if (ignored && !gemini && GEMINI.test(ignored)) said = `${ignored} not used, this run can only start Claude; using the fallback model`;
   else if (ignored) said = `'${ignored.slice(0, 60)}' not used, not a claude-*${gemini ? ' or gemini-*' : ''} model name; using the fallback model`;
-  console.error(`[AgentHq] Model from Agent HQ for ${agent}: ${said}`);
-  printModel(agent, model);
+  console.error(`[AgentHq] Model from Agent HQ for ${key}: ${said}`);
+  printModel(key, model);
+}
+if (command === 'effort') {
+  // The effort you picked in HQ for this agent or task, the same way. Anything but a known level prints nothing,
+  // and the caller falls back to AGENT_EFFORT_<AGENT>, then Claude's own. Never fails the job.
+  const effort = String((await agentConfig(missionId))?.effort || '');
+  process.stdout.write(/^(low|medium|high|xhigh|max)$/.test(effort) ? effort : '');
+  process.exit(0);
 }
 if (command === 'fakes-pull') {
   // The fakes kept for this repo in HQ (its Fakes page), for start-env.sh to run. The repo's own
