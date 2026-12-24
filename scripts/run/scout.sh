@@ -17,6 +17,8 @@ REPORTED=1
 # ---- Read the request
 SCOUT_MODE=$(param mode); SCOUT_MODE="${SCOUT_MODE:-pr}"
 case "$SCOUT_MODE" in regression|smoke|coverage) ;; *) SCOUT_MODE=pr ;; esac
+# Each mode can have its own model and effort in HQ (Setup › Models › Set Scout per task).
+MODEL_KEY="scout:$SCOUT_MODE"
 SCENARIO_ID=$(param scenario_id | tr -cd 'A-Za-z0-9_-')
 FOCUS=$(param focus)
 SCOUT_ONLY=$(param only | head -10)

@@ -257,18 +257,24 @@ upstream_note() {
 # scripts/run/models.default.json (the one place the crew's defaults live); `hq.mjs model --default` walks
 # that order, as the workflows can too, and fails for an agent missing from the table.
 #   pick_model [--gemini]
+# A run of one task of Radar or Scout sets MODEL_KEY to agent:task (radar:study, scout:pr) first: HQ answers it
+# with the task's own choice in Setup › Models, else the task's default, else the agent's; the fallbacks after HQ
+# are the agent's.
 # --gemini keeps HQ's gemini-* choice: the run starts its CLI with run_agent. Scout calls it without the flag
 # because it can only start Claude (Playwright MCP), so a Gemini choice from HQ falls back there; a Gemini from
 # AGENT_MODEL_SCOUT or a table reaches run_agent, which refuses it. Bolt, Patch and Rocket call it without the
 # flag too until Gemini has been tried on Radar and Iris (docs/gemini-trial.md).
 pick_model() {
   local chosen
-  chosen=$(node "$HQ_MJS" model "$AGENT" --default "$@") || die "No default model for $AGENT (see the error above)" >&2
+  chosen=$(node "$HQ_MJS" model "${MODEL_KEY:-$AGENT}" --default "$@") || die "No default model for $AGENT (see the error above)" >&2
   echo "$chosen"
 }
-# The effort level set for this agent (AGENT_EFFORT_<AGENT>), else empty: Claude uses its own default.
+# The effort level picked in HQ for this run (its MODEL_KEY, else the agent), else AGENT_EFFORT_<AGENT>, else
+# empty: Claude uses its own default.
 pick_effort() {
-  local var="AGENT_EFFORT_$(tr '[:lower:]' '[:upper:]' <<<"$AGENT")"
+  local var="AGENT_EFFORT_$(tr '[:lower:]' '[:upper:]' <<<"$AGENT")" chosen
+  chosen=$(node "$HQ_MJS" effort "${MODEL_KEY:-$AGENT}" 2>/dev/null) || chosen=""
+  if [ -n "$chosen" ]; then echo "$chosen"; return 0; fi
   case "${!var:-}" in
     "") ;;
     low|medium|high|xhigh|max) echo "${!var}" ;;

@@ -63,16 +63,22 @@ test("fails on a repo table that is valid JSON but not an object, saying so", ()
 
 // Runs `hq.mjs model <agent> ...flags` against a fake HQ that answers `model` for every agent. Async: a
 // spawnSync would block the server in this same process.
-async function ask(model, flags = [], { env = {} } = {}) {
+async function ask(model, flags = [], { env = {}, key = 'bolt', command = 'model', answer = { model } } = {}) {
+  const asked = [];
   const server = createServer((req, res) => {
-    res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify(req.url.startsWith('/oidc') ? { value: 't' } : { model }));
+    let body = '';
+    req.on('data', (d) => (body += d));
+    req.on('end', () => {
+      if (body) asked.push(JSON.parse(body));
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify(req.url.startsWith('/oidc') ? { value: 't' } : answer));
+    });
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   const base = `http://127.0.0.1:${server.address().port}`;
   const root = mkdtempSync(join(tmpdir(), 'hq-model-'));
   const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_MODEL_')));
-  const child = spawn('node', [script, 'model', 'bolt', ...flags], {
+  const child = spawn('node', [script, command, key, ...flags], {
     cwd: root,
     env: { ...clean, AGENT_HQ_URL: base, ACTIONS_ID_TOKEN_REQUEST_URL: `${base}/oidc?x=1`, ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'job', ...env },
   });
@@ -82,7 +88,7 @@ async function ask(model, flags = [], { env = {} } = {}) {
   child.stderr.on('data', (d) => (err += d));
   const status = await new Promise((done) => child.on('close', done));
   server.close();
-  return { status, out, err };
+  return { status, out, err, asked };
 }
 
 test("keeps HQ's claude-* choice without --gemini, as before", async () => {
@@ -134,4 +140,30 @@ test('says none saved when HQ has no choice', async () => {
   const got = await ask('', ['--default', '--gemini']);
   assert.equal(got.out, crewTable.bolt);
   assert.match(got.err, /Model from Agent HQ for bolt: none saved\n/);
+});
+
+test("asks HQ by a task's key, names it in the log, and falls back by the task's agent", async () => {
+  const got = await ask('gemini-3.8-flash', ['--default', '--gemini'], { key: 'radar:study' });
+  assert.equal(got.out, 'gemini-3.8-flash');
+  assert.deepEqual(got.asked, [{ agent: 'radar:study' }]);
+  assert.match(got.err, /Model from Agent HQ for radar:study: gemini-3\.8-flash\n/);
+  assert.equal((await ask('', ['--default'], { key: 'scout:smoke' })).out, crewTable.scout);
+  assert.equal((await ask('', ['--default'], { key: 'radar:diagnose', env: { AGENT_MODEL_RADAR: 'claude-haiku-5-5' } })).out, 'claude-haiku-5-5');
+});
+
+test("a task's key falls back to its agent's default without HQ too", () => {
+  assert.equal(pick('radar:triage').out, crewTable.radar);
+  assert.equal(pick('scout:pr', { repoTable: { scout: 'claude-haiku-5-5' } }).out, 'claude-haiku-5-5');
+});
+
+test("effort prints HQ's level for the key, and nothing for none, junk or no HQ", async () => {
+  const got = await ask('', [], { command: 'effort', key: 'radar:diagnose', answer: { model: 'claude-opus-5-5', effort: 'high' } });
+  assert.deepEqual({ status: got.status, out: got.out }, { status: 0, out: 'high' });
+  assert.deepEqual(got.asked, [{ agent: 'radar:diagnose' }]);
+  for (const effort of ['', 'extreme', undefined]) {
+    assert.equal((await ask('', [], { command: 'effort', answer: { model: '', effort } })).out, '', String(effort));
+  }
+  const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'AGENT_HQ_URL'));
+  const offline = spawnSync('node', [script, 'effort', 'bolt'], { env: clean, encoding: 'utf8' });
+  assert.deepEqual({ status: offline.status, out: offline.stdout }, { status: 0, out: '' });
 });
