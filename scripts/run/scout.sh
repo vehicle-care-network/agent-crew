@@ -134,7 +134,9 @@ use_pr_scout_files() {  # $1: "first" (say which copy each file is) or "again" (
     fi
   done < "$PR_SCOUT_FILES"
 }
-kept_sum() { if [ -f "$SCOUT_KEEP" ]; then cksum < "$SCOUT_KEEP"; else echo none; fi; }
+# What the flows were last recorded with: the kept specs and their contents, so a second correction to a spec
+# already kept counts as a change. An empty list is the same as none (nothing was corrected).
+kept_sum() { [ -s "$SCOUT_KEEP" ] || { echo none; return; }; { cat "$SCOUT_KEEP"; while IFS= read -r f; do cat -- "$f" 2>/dev/null; done < "$SCOUT_KEEP"; } | cksum; }
 SCOUT_PIECES_RE=$'^(added|modified|removed|renamed|copied|changed)\t(\.github/agents/crew\.json|\.github/scout/|scripts/scout/|e2e/scout/core/)'
 if [ "$SCOUT_MODE" = pr ]; then
   PR_SCOUT_FILES=$(mktemp)
