@@ -405,7 +405,7 @@ if [ "$SCOUT_MODE" = pr ] && [ -z "$SCOUT_ONLY" ] && [ "$BUILD_OK" = true ] && [
     say "$SCOUT_WAITING existing flow(s) failed. Scout decides for each: the change this PR means to make, or a regression"
     kept_before=$(kept_sum)
     TRIAGE_PROMPT=$(cat <<EOF
-Follow the section "Existing flows and intended changes" of the brief in .crew/scout/PROMPT.md, and nothing else in it.
+Your whole job this time is the section "Existing flows and intended changes" of the brief in .crew/scout/PROMPT.md, for the flows in FLOWS TO DECIDE. Read that section and the Rules section of the brief, which still hold. Write no new flow. Add one line per flow to $SCOUT_OUT/summary.md and leave what is already there.
 SCOUT_MODE: $SCOUT_MODE
 PR_NUMBER: $NUMBER
 SCOUT_BASE_URL: $SCOUT_BASE_URL
