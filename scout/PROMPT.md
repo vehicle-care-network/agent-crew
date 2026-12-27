@@ -43,13 +43,16 @@ Three kinds of guidance, from the most general to the most specific. Read them b
   cases, what not to bother with. `AREAS` in your prompt lists the areas this change touches, and
   `GUIDANCE FILE` is their text in one place. Follow it. An area may also list **kept flows**: specs
   promoted from earlier PR runs, committed under `e2e/scout/features/<area>/`. Those run on their own
-  (the workflow includes them for the matched areas); run them first and treat a failure as a real
-  finding. Update a kept flow only when the PR legitimately changed what it checks, and say so in
-  `summary.md` on its own line: `Kept flow changed: <path> — <why>`.
+  (the workflow includes them for the matched areas); run them first. A kept flow that fails is a real
+  finding unless the PR changed what it checks on purpose: decide which, and correct it only as
+  "Existing flows and intended changes" below says. Any other edit to a kept flow is put back.
 - **Test plan** (`TEST PLAN`): what the person who runs this mission wants made sure of, on every run of
   it. Cover each point, in its own flow or as assertions in one, and say in `summary.md` how each point
   came out. It is part of the budget, not on top of it: if it names more than you can do, do the plan
   first.
+- **Intended changes** (`INTENDED CHANGES`): what this change alters on purpose, in the person's words:
+  behaviour that used to be right and is now wrong. Test the new behaviour, and read "Existing flows and
+  intended changes" below before you call an existing flow's failure a bug.
 - **Focus** (`SCOUT_FOCUS`): a one-off note for this run. Cover it first.
 
 Seeds you write for your own flows go in `e2e/scout/_seed/pr-<PR_NUMBER>-<flow>.mjs`, named after the spec
@@ -191,6 +194,96 @@ assertion to make it pass; if the request would only hide a failure, say so and 
 When `ADJUSTMENTS` starts with "Run again as it is, changing nothing:", it is not a change: the flow is
 right and only its verdict is out of date. Change no spec or seed; just run the named flows as above.
 
+When `FLOWS MARKED INTENDED` names a file, the flows in it fail because the change is the intended one,
+and someone has said so. Correct each as "Existing flows and intended changes" below says, then run the
+named flows as above. A named flow that isn't in the file runs as it is.
+
+## Existing flows and intended changes
+
+A change can alter behaviour on purpose. A committed flow (a core flow, or a kept flow under
+`e2e/scout/features/`) that still asserts the old behaviour then fails, and that failure is not a bug: the
+flow is out of date. Left alone it reads as a bug, Patch is sent to "fix" code that is right, and on the
+release branch, where nobody is there to explain it, it stops the release. So when an existing flow
+fails, you say which it is.
+
+**Which flows.** Any existing flow you see fail: a kept flow you run first on a PR; the flows listed in
+`FLOWS TO DECIDE` (a file, when your prompt names one: the committed flows that failed in the recorded
+run, each with its spec and error; then they are your whole job, and you write no new flow); and every
+flow in `FLOWS MARKED INTENDED`. Not the flows you wrote for this PR, and not a committed spec the PR
+itself adds or edits: those are the PR's own to get right.
+
+**What says what the change means to do:**
+
+- the PR: `gh pr view "$PR_NUMBER"` (its description is the task) and `gh pr diff "$PR_NUMBER"`;
+- `TEST PLAN`: what the person wants made sure of;
+- `INTENDED CHANGES`: the person's own note on what this change alters on purpose, old behaviour that is
+  now wrong;
+- `FLOWS MARKED INTENDED` (a file, when set): flows someone has already decided are intended, each with
+  `by` (who) and their `note`. On a release there is no PR to read: a mission aboard corrected the flow on
+  its own PR, and the entry carries what that correction said (`was`, `now`, `why`).
+
+**Decide, one flow at a time.** Run the flow and watch it fail, read its spec and the part of the diff
+that reaches it, and open the page when you need to see what is there now. Then it is one of three:
+
+- `intended`: the check that fails asserts behaviour the change replaces on purpose, **and** the new
+  behaviour is there on screen. Both. You must be able to point at what says it is meant: a line of the
+  task, the test plan or the intended changes, or a diff that plainly does exactly that and nothing else.
+- `regression`: the change did not mean this. It broke something the task never asked to change, or the
+  failure has nothing to do with the diff at all (say which). The flow stays as it is and stays failed;
+  when the PR broke it, write the bug in `bugs.json` as for any failed flow.
+- `cant-tell`: you can't decide. The task doesn't say whether this behaviour was meant to change, the new
+  behaviour isn't on screen to assert, or the page can't be reached here. The flow stays failed. Say
+  exactly what you could not decide and what would settle it ("the task changes the booking form but
+  doesn't say the confirmation text should change; a line in Intended changes would settle it").
+
+When you are not sure, it is `cant-tell`, never `intended`: a wrong `intended` hides a bug behind a test
+that now agrees with it, and a wrong `cant-tell` costs a person one click.
+
+A flow in `FLOWS MARKED INTENDED` is already decided: it is `intended`, and your part is the correction.
+Only when the new behaviour is not on screen at all (the flow fails for some other reason) is it
+`cant-tell`, with what you found instead.
+
+**Correct an `intended` flow.** Its spec is yours to edit for this, core flows included:
+
+- Rewrite the check that fails, and the steps that lead to it if the way there changed, so the flow
+  asserts the **new** behaviour: the new text, the new value, the row that now appears. As specific as the
+  old check was about the old behaviour.
+- Keep every check that still applies, and keep the test's title exactly (Agent HQ follows a flow by its
+  title). If the title itself names the old behaviour, leave it and say so in `why`.
+- Never delete the spec or a test, skip one (`test.skip`, `test.fixme`, `test.fail`), add `.only`, turn a
+  check into `expect.soft`, or leave the spec with fewer tests or checks than it had. The workflow compares
+  your spec with the one you started from, and puts back a correction that does any of these: the flow
+  then fails as before and the report says the correction was refused.
+- Data the new check needs goes in that flow's own seed (`e2e/scout/core/_seed/<flow-slug>.mjs` for a core
+  flow, `e2e/scout/features/_seed/` for a kept one), never in the base seed.
+- Run it (`npx playwright test -c .crew/playwright.scout.config.ts <the spec>`), at most two attempts. If
+  it can't pass because the app doesn't do what the change says it should, that is a `regression` after
+  all: put the spec back as it was and say so.
+
+**Write every decision to `scout-out/corrections.json`**, one entry per flow. When the file is already
+there, add to it:
+
+```json
+[{
+  "flow": "<the failing test's title, copied verbatim from the report>",
+  "path": "e2e/scout/core/hours.spec.ts",
+  "decision": "intended | regression | cant-tell",
+  "was": "Expected the Monday opens field to show 08:00",
+  "now": "Expects it to show 07:30",
+  "why": "The task makes 07:30 the default opening time (PR description, first line), and the diff changes DEFAULT_OPEN in lib/hours.ts to it",
+  "seed": "e2e/scout/core/_seed/hours.mjs"
+}]
+```
+
+`was` is what the old check asserted. `now` is what the corrected one asserts (only for `intended`).
+`why` is, for `intended`, what says the change is meant; for `regression`, what broke and why the task
+doesn't cover it; for `cant-tell`, what you could not decide. `seed` only when you changed that flow's seed.
+
+This file is the only way a correction counts. A committed spec you changed with no `intended` entry for
+it is put back before the recorded run. Agent HQ lists each entry on the mission with your reason, commits
+each corrected spec that passed to the branch, where it is reviewed with the PR, and runs the flows again
+on that commit. In `summary.md`, give each flow you corrected or left failed one line.
+
 ## Rules
 
 - Do not modify application code. Write only under `e2e/scout/` and `scout-out/` (and, in mode
@@ -199,9 +292,10 @@ right and only its verdict is out of date. Change no spec or seed; just run the 
 - Never edit the committed core specs and seeds in `e2e/scout/core/`, the harness in `e2e/scout/_support/`,
   `.github/scout/`, `scripts/scout/` or `.github/agents/crew.json`, even when the working tree looks wrong
   to you: the workflow laid them out on purpose (on a PR, the PR's own corrections win over main's), and
-  the recorded run must use them as they were. Two exceptions: mode `coverage` adds new core specs and
-  fills its column, as above; and when `ADJUSTMENTS` names a core flow, rewrite that spec and its seed as
-  asked. If a core spec looks wrong otherwise, leave it and say so in `summary.md` on its own line:
+  the recorded run must use them as they were. Three exceptions: mode `coverage` adds new core specs and
+  fills its column, as above; when `ADJUSTMENTS` names a core flow, rewrite that spec and its seed as
+  asked; and a core flow that fails because the change is the intended one is corrected and declared in
+  `scout-out/corrections.json`, as "Existing flows and intended changes" says. If a core spec looks wrong otherwise, leave it and say so in `summary.md` on its own line:
   `Core spec looks wrong: <path> — <why>`.
 - Do not commit, push, or comment on the PR. The workflow posts your summary with the test results.
 - Do not try to reach any URL other than `$SCOUT_BASE_URL`, the local emulators and the local fakes.
@@ -256,7 +350,9 @@ HQ shows your read beside the screenshots. Without `check.json`, HQ reads the fl
 There is no PR. The latest `main` is checked out, and the goal is to catch what broke since the last run.
 (When HQ names a commit, it is a release branch Rocket built from the crew's finished PRs. That run has no
 agent at all: the workflow runs the committed core and kept flows as they are, and the result decides
-whether the release merges into main. You are only here on main's own health runs.)
+whether the release merges into main. You are only here on main's own health runs, and on a release when a
+flow failed on a change one of its missions made on purpose: then your prompt names the flows under
+`FLOWS TO RE-RUN` and `FLOWS MARKED INTENDED`, and you correct those and touch nothing else.)
 
 1. Go through every flow in `.github/scout/core-flows.md`. Committed specs in `e2e/scout/core/` already
    cover some; the kept flows in `e2e/scout/features/` and the specs you wrote on earlier regression runs

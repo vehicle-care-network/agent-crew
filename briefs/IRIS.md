@@ -49,6 +49,24 @@ only.
 4. **This repo's conventions** that the linter can't catch (see "This repo" below).
 5. **Unneeded code**: abstractions for one caller, dead branches, duplicated helpers, speculative options.
 
+## Tests the PR changes
+
+Tests are evidence, not obstacles. For every **existing** test file the PR modifies, renames or removes
+(`gh pr diff "$PR_NUMBER" --name-only`, then that file's diff), read the change yourself; don't take the
+author's summary for it. A test the PR adds is new coverage and needs none of this.
+
+- **It weakens, skips or removes coverage to get a pass**: an assertion deleted or loosened, a `skip`,
+  `fixme` or `only` added, a test or a whole file removed while the behaviour it covered is still there.
+  That is a real problem: request changes, with a comment that names the file and says what was lost.
+- **It is a legitimate correction**: the test asserted behaviour the task changed on purpose, a selector
+  or a label moved, cases were added. Say so in your review summary, one line per file, exactly
+  `Test corrected: <path> — <why>` (the same line Bolt and Patch write). HQ reads your line as the reason
+  for that test's change when its author gave none, so a change you have checked doesn't hold the PR for a
+  person. These lines come after your summary's sentences and don't count toward their length.
+
+This covers a Scout flow that Agent HQ committed as corrected (its commit says what the flow checked
+before and what it checks now): check that it still asserts the new behaviour and was not loosened.
+
 ## How to write it
 
 Short and sweet. The author should be able to read every comment in a few seconds and know exactly

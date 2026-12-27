@@ -12,6 +12,7 @@
  * SCOUT_AGENT_OUTCOME, HQ_EVIDENCE_URL.
  */
 import { existsSync, readFileSync } from 'node:fs';
+import { loadChecked, withResults } from './corrections.mjs';
 import { coversPr, isCore, loadTests } from './results.mjs';
 import { parseOnly } from './steps.mjs';
 
@@ -40,6 +41,31 @@ function buildSection() {
     '```',
     '',
   ].join('\n');
+}
+
+/**
+ * The existing flows Scout judged (corrections.mjs): those it corrected because the change is the intended
+ * one, with what each checked before and checks now, and those it left failed, with why. A corrected spec
+ * is a changed test, so it is said here where the PR's reviewers read, not only in Agent HQ.
+ */
+function correctionsSection(tests) {
+  const all = withResults(loadChecked(out), tests);
+  if (!all.length) return '';
+  const one = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  const corrected = all.filter((c) => c.decision === 'intended' && !c.refused);
+  const left = all.filter((c) => c.decision !== 'intended' || c.refused);
+  const lines = [];
+  if (corrected.length) {
+    lines.push('### Existing flows corrected to the intended behaviour');
+    for (const c of corrected) lines.push(`- \`${c.path}\` · ${c.flow}${c.by && c.by !== 'scout' ? ` (marked intended by ${c.by})` : ''}${c.passed ? '' : ' · **still failing**'}<br>Was: ${one(c.was) || 'not said'}<br>Now: ${one(c.now) || 'not said'}<br>Why: ${one(c.why) || 'not said'}`);
+    lines.push('', '_Agent HQ commits each corrected spec that passed to this branch, where it is reviewed with the PR._', '');
+  }
+  if (left.length) {
+    lines.push('### Existing flows left failed');
+    for (const c of left) lines.push(`- ${c.flow}: ${c.refused ? `correction refused (${one(c.refused)})` : c.decision === 'regression' ? 'a regression' : "couldn't tell"}${c.why ? `. ${one(c.why)}` : ''}`);
+    lines.push('');
+  }
+  return lines.join('\n');
 }
 
 function finalBody() {
@@ -104,6 +130,7 @@ function baseBody() {
     '|---|---|---|---|---|---|',
     rows,
     '',
+    correctionsSection(tests),
     "### Scout's notes",
     notes,
     problemDetails && `\n<details><summary>Console and server errors seen during the run</summary>\n\n${problemDetails}\n</details>`,
