@@ -6,12 +6,14 @@
  * HQ secret is stored here. HQ answers with one presigned upload URL per file, scoped to this run.
  *
  * Env: AGENT_HQ_URL, GITHUB_REPOSITORY, PR_NUMBER, HEAD_SHA, RUN_URL, SCOUT_AGENT_OUTCOME, SCOUT_OUT,
- * SCOUT_ONLY (flow titles re-run on HQ's request, one per line), and the runner's
+ * SCOUT_ONLY (flow titles re-run on HQ's request, one per line), `corrections.checked.json` in SCOUT_OUT
+ * (the existing flows Scout judged or corrected, from corrections.mjs), and the runner's
  * ACTIONS_ID_TOKEN_REQUEST_URL / ACTIONS_ID_TOKEN_REQUEST_TOKEN.
  * On success prints the HQ link and writes it to $GITHUB_OUTPUT as `url`.
  */
 import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { loadChecked, withResults } from './corrections.mjs';
 import { attachmentBytes, loadTests, scopeOf } from './results.mjs';
 import { parseOnly } from './steps.mjs';
 
@@ -166,6 +168,13 @@ const compactSteps = (t) =>
     ...(s.raw && s.raw !== s.text ? { raw: String(s.raw).slice(0, 160) } : {}),
   }));
 
+// The existing flows Scout judged in this run (corrections.mjs): the ones it corrected because the change
+// is the intended one, checked by the run and marked with whether the flow then passed, and the ones it
+// left failed as a regression or undecided, each with its reason. HQ lists them on the mission and commits
+// the corrected specs to the branch, so they reach it as data here, not as lines in Scout's notes.
+const corrections = withResults(loadChecked(out), tests);
+const correctedFiles = corrections.filter((c) => c.decision === 'intended' && !c.refused).flatMap((c) => [c.path, ...(c.seed ? [c.seed] : [])]);
+
 // The flows HQ asked Scout to re-run (SCOUT_ONLY, one title per line): HQ folds these results into the
 // previous run's, so the PR's verdict still covers every flow.
 const only = parseOnly(process.env.SCOUT_ONLY);
@@ -215,15 +224,17 @@ const manifestTests = tests.map((t, i) => {
  * on a PR, Scout's own specs and seeds (`pr-<n>-*`, `_seed/`), which "Keep this flow" in HQ promotes into
  * the repo; on a smoke test, its spec and seeds (`smoke/`, `_seed/`), which HQ keeps with the saved test
  * so its next run is the same test and not a new one written from the steps; on a coverage run, every file it added or changed under the committed suites and the flow
- * guidance, which HQ opens as a PR. Sources only: small text files, at most 60 of them.
+ * guidance, which HQ opens as a PR. On any run, the committed specs and seeds Scout corrected (`correctedFiles`),
+ * first so they are never the ones left out: HQ commits those to the branch. Sources only: small text files, at most 60 of them.
  */
 function specFiles() {
   const list = [];
   const add = (path) => {
-    if (list.length >= 60 || !existsSync(path) || !/\.(ts|mjs|md)$/.test(path)) return;
+    if (list.length >= 60 || list.some((s) => s.path === path) || !existsSync(path) || !/\.(ts|mjs|md)$/.test(path)) return;
     const size = statSync(path).size;
     if (size > 0 && size <= 96 * 1024) list.push({ path, name: `specs/${path}` });
   };
+  for (const path of correctedFiles) add(path);
   if (coverage) {
     let changed = '';
     try {
@@ -297,6 +308,8 @@ const manifest = {
   ...(only.length ? { only } : {}),
   ...(coverage ? { coverage: true } : {}),
   ...(check ? { check } : {}),
+  // A correction whose spec didn't upload can't be committed by HQ: it says so rather than read as done.
+  ...(corrections.length ? { corrections: corrections.map((c) => (c.decision === 'intended' && !c.refused && lostSpecs.has(`specs/${c.path}`) ? { ...c, refused: "the corrected spec didn't reach Agent HQ" } : c)) } : {}),
   // What this run was asked to do beyond the diff, so the viewer can show it next to the flows.
   ...(process.env.SCOUT_PLAN ? { plan: String(process.env.SCOUT_PLAN).slice(0, 2000) } : {}),
   ...(process.env.SCOUT_AREAS ? { areas: String(process.env.SCOUT_AREAS).split(',').filter(Boolean).slice(0, 20) } : {}),

@@ -6,12 +6,14 @@
 # prints each file it put back or took out, one per line.
 #
 #   bash .crew/scripts/scout/pieces.sh snapshot <dir>
-#   bash .crew/scripts/scout/pieces.sh restore <dir>     # env SCOUT_MODE, SCOUT_ADJUST, SCOUT_ONLY
+#   bash .crew/scripts/scout/pieces.sh restore <dir>     # env SCOUT_MODE, SCOUT_ADJUST, SCOUT_ONLY, SCOUT_KEEP
 #
 # A coverage run's job is to add core specs (and their seeds) and fill in `.github/scout/core-flows.md`:
 # those stay. A run a person sent with ADJUSTMENTS is asked to rewrite the named flow's spec and seed, which
 # may be a core one: that spec and its seed stay too, or the adjustment would never reach the verdict; its
-# edits to any other core spec go back. What the agent writes anywhere else under e2e/scout/ (its own flows, kept flows) is untouched;
+# edits to any other core spec go back. So do the core specs and seeds Scout corrected because the change is
+# the intended one, once the run has checked each correction (corrections.mjs `settle` lists them in the
+# file SCOUT_KEEP names, one path per line). What the agent writes anywhere else under e2e/scout/ (its own flows, kept flows) is untouched;
 # the harness (e2e/scout/_support) is laid out on purpose like the rest and goes back.
 set -euo pipefail
 PIECES=(e2e/scout/core e2e/scout/_support .github/scout scripts/scout .github/agents/crew.json)
@@ -41,6 +43,8 @@ adjusted_specs() {
 agent_may_keep() {
   local a
   for a in ${ADJUSTED[@]+"${ADJUSTED[@]}"}; do [ "$1" = "$a" ] && return 0; done
+  # A checked correction of a flow whose old check no longer applies.
+  if [ -n "${SCOUT_KEEP:-}" ] && [ -f "$SCOUT_KEEP" ] && grep -qxF -- "$1" "$SCOUT_KEEP"; then return 0; fi
   [ "${SCOUT_MODE:-}" = coverage ] || return 1
   case "$1" in
     .github/scout/core-flows.md) return 0 ;;

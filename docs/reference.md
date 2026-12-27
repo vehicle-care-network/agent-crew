@@ -34,7 +34,9 @@ agent-crew (this repo)                          a repo the crew works in
 `pr` tests one pull request and posts on it. `regression` tests the latest main across every flow in
 `.github/scout/core-flows.md` (Radar starts it when enough has merged; HQ's Health card runs it by hand),
 or, given a commit and a mission, a release branch Rocket built, reporting to that release in HQ: that
-run has no agent and runs the committed core and kept flows as they are. `coverage` writes the committed
+run has no agent and runs the committed core and kept flows as they are, with the release's own copy of
+any core spec, seed or crew config one of its PRs changed (the copy main will hold once it merges).
+`coverage` writes the committed
 specs that core flows still lack (see Three tiers of testing).
 `smoke` runs one scenario HQ hands it (a smoke test saved in HQ, on its schedule: about every 24 hours,
 after each production deploy, or by hand) on main or on the deployed commit, reusing the spec it wrote
@@ -93,6 +95,39 @@ How you steer Scout, from the most general to the most specific:
   flows unchanged, and `pieces.sh` puts back any edit to a core spec, so it works for committed flows too.
 - **Keep this flow** in the evidence viewer: HQ commits one of Scout's specs to the PR's branch under
   `e2e/scout/features/<area>/`, with its seed, and adds a row to the area file. No agent involved.
+- **Intended changes** on the mission in HQ (`intended_changes`), and **This is intended** on a failed
+  flow (`intended`): see the next section.
+
+### Existing flows and intended changes
+
+A change that alters behaviour on purpose makes a committed flow that asserts the old behaviour fail.
+That is not a bug, so Scout decides it instead of reporting it (`scout/PROMPT.md`, "Existing flows and
+intended changes"):
+
+- **On its own.** On a full PR run, when a core or kept flow the PR doesn't itself edit fails in the
+  recorded run, Scout's agent is run once more for just those flows (`scout-out/triage.json`). It reads
+  each against the PR's task, the test plan, the mission's Intended changes and the diff, and writes one
+  entry per flow to `scout-out/corrections.json`: `intended` (the old check no longer applies and the new
+  behaviour is on screen: it rewrites the spec to assert the new behaviour), `regression` (the PR broke
+  something it didn't mean to, or the failure has nothing to do with the diff) or `cant-tell` (with
+  exactly what it could not decide). Only `intended` changes anything; the other two stay failed. When a
+  correction was taken, the flows are recorded again, so the verdict is of the corrected specs.
+- **Because a person said so.** HQ's "This is intended" on a failed flow sends `only` (the flow) with
+  `intended`: JSON, `[{ flow, by, note, path?, was?, now?, why? }]`. Scout corrects those flows and
+  re-runs them. On a release's regression HQ sends the same for a flow a mission aboard already corrected,
+  which is the one case a release run has an agent.
+- **The run checks every correction** (`scripts/scout/corrections.mjs`, `settle`): the corrected spec is
+  compared with the copy the run started from, and one that was deleted, lost its test's title, skips a
+  test, adds `.only`, turns a check into `expect.soft`, or has fewer tests or checks than before is put
+  back as it was. Its flow then fails as before, and the entry says why it was refused. A committed spec
+  the agent changed with no `intended` entry is put back too (`pieces.sh` for core, `settle` for kept
+  flows), so a kept flow can no longer pass on a PR with an edit nothing commits and then fail the release.
+- **HQ gets them as data.** The evidence manifest carries `corrections`: each entry with `by` (`scout`,
+  or who marked it), `refused` when the check refused it, and `passed` (whether its flow passed in the
+  recorded run), and the corrected spec and seed sources among `specs`. HQ lists them on the mission,
+  commits the ones that passed to the branch and has the PR checked again on that commit. The PR comment
+  lists them too. Scout on GitHub Actions (`scout-qa.yml`) doesn't do any of this yet: there a run is as
+  before, and HQ reads the missing field as "no corrections".
 
 Mode `coverage` (weekly, from HQ; or "Write missing specs" on the Health card) is a regression run on
 main in which Scout writes a committed spec under `e2e/scout/core/` for every core flow that has none and

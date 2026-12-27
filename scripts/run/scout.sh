@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Scout in a sandbox: `.github/workflows/scout-qa.yml` as one script. See common.sh for the environment.
 # PARAMS: { mode: pr|regression|smoke|coverage, pr_number, focus, plan, mission_id, scenario_id, sha,
-# only, adjust }, as the workflow's `params`. HQ cloned the default branch: the repo's Scout pieces are
+# only, adjust, intended_changes, intended }, as the workflow's `params`. HQ cloned the default branch: the repo's Scout pieces are
 # taken from it (as the workflow takes them from the commit the run started on), then the commit under
 # test is checked out and they are laid over it. The sandbox has Java, Playwright's Chromium and the
 # Firebase emulators when HQ built its image; else they are installed here (about a minute and a half).
@@ -24,13 +24,21 @@ FOCUS=$(param focus)
 SCOUT_ONLY=$(param only | head -10)
 SCOUT_ADJUST=$(param adjust | head -c 2000)
 SCOUT_PLAN=$(param plan | head -c 2000)
+# What the change does on purpose: the mission's Intended changes note, and the flows HQ says are intended
+# (JSON: a person marked each, or on a release a mission aboard already corrected it). An existing flow that
+# fails because of them is corrected, not reported as a bug (PROMPT.md, "Existing flows and intended changes").
+SCOUT_INTENDED_CHANGES=$(param intended_changes | head -c 2000)
+SCOUT_INTENDED=$(param intended | head -c 8000)
 # A check (step 1 of a new test in HQ): a smoke run whose point is Scout's read of how the app works today,
 # written to scout-out/check.json beside the flows' pass/fail (PROMPT.md, "A check").
 SCOUT_CHECK=$(param check); case "$SCOUT_CHECK" in 1|true|yes) SCOUT_CHECK=1 ;; *) SCOUT_CHECK="" ;; esac
 [ "$SCOUT_MODE" = smoke ] || SCOUT_CHECK=""
 SCOUT_OUT=scout-out
-export SCOUT_MODE SCENARIO_ID SCOUT_ONLY SCOUT_ADJUST SCOUT_PLAN SCOUT_CHECK SCOUT_OUT
+export SCOUT_MODE SCENARIO_ID SCOUT_ONLY SCOUT_ADJUST SCOUT_PLAN SCOUT_CHECK SCOUT_OUT SCOUT_INTENDED_CHANGES SCOUT_INTENDED
 mkdir -p "$SCOUT_OUT"
+# A run on a person's own computer can find an earlier run's files here: its corrections are not this run's.
+rm -f "$SCOUT_OUT/corrections.json" "$SCOUT_OUT/corrections.checked.json" "$SCOUT_OUT/corrections.keep" "$SCOUT_OUT/triage.json" "$SCOUT_OUT/intended.json"
+SCOUT_ASKED=$(node .crew/scripts/scout/corrections.mjs asked || echo 0)
 default_head() { local b; b=$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch); gh api "repos/$GITHUB_REPOSITORY/commits/$b" --jq .sha; }
 if [ "$SCOUT_MODE" = smoke ] || [ "$SCOUT_MODE" = regression ] || [ "$SCOUT_MODE" = coverage ]; then
   # The commit HQ names (a production deploy's, a release branch's head), else the default branch's head.
@@ -65,6 +73,7 @@ git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 # seed and core specs are laid over the PR's code. The harness is the exception: it must match the UI under
 # test, so the PR's copy wins when it has one.
 TOOLING=$(mktemp -d)
+BASE_SHA=$(git rev-parse HEAD)
 for p in .github/agents .github/scout scripts/scout e2e/scout/_support e2e/scout/core e2e/scout/features; do
   [ -e "$p" ] || continue
   mkdir -p "$TOOLING/$(dirname "$p")" && cp -R "$p" "$TOOLING/$p"
@@ -94,31 +103,59 @@ rm -rf "$TOOLING"
 # The list is read once, into a file, and only GitHub's status lines are kept: a failed or garbled lookup
 # says so loudly instead of passing as "this PR changes nothing". It is applied again just before the
 # recorded run, since Scout's agent has a shell and can leave one of these files as main's copy.
+#
+# A release branch is the same case one step later: a core spec one of its PRs corrected was reviewed on that
+# PR and is what main will hold once the release merges, so the release's regression runs it. With main's
+# copy laid over it, a flow a mission had corrected failed the whole release, with no agent there to say why.
+# So the files the release branch changes among those pieces are taken from it too (GitHub's comparison of
+# the release's commit with main's head, which needs no history in this clone).
 PR_SCOUT_FILES=""
+SCOUT_FILES_OF="this PR"
+# The corrections the run checked and keeps (corrections.mjs `settle`): Scout rewrote those on purpose.
+SCOUT_KEEP="$SCOUT_OUT/corrections.keep"
+export SCOUT_KEEP
 use_pr_scout_files() {  # $1: "first" (say which copy each file is) or "again" (only say what had to be put back)
-  local status f old
+  local status f old of="$SCOUT_FILES_OF" Of
   [ -n "$PR_SCOUT_FILES" ] || return 0
+  Of="T${of#t}"
   while IFS=$'\t' read -r status f old; do
+    # A flow Scout corrected in this run stays as Scout left it: that is the copy the recorded run is about.
+    if [ "$1" = again ] && [ -f "$SCOUT_KEEP" ] && grep -qxF -- "$f" "$SCOUT_KEEP"; then continue; fi
     if [ "$status" = removed ]; then
-      if [ -e "$f" ]; then rm -rf "$f"; [ "$1" = first ] && say "This PR removes $f: left out" || say "Put back this PR's removal of $f (it was there again)"; fi
+      if [ -e "$f" ]; then rm -rf "$f"; [ "$1" = first ] && say "$Of removes $f: left out" || say "Put back ${of}'s removal of $f (it was there again)"; fi
       continue
     fi
     # A renamed file's old name is main's copy: it would run beside the PR's.
-    if [ "$status" = renamed ] && [ -n "$old" ] && [ -e "$old" ] && ! git cat-file -e "$SHA:$old" 2>/dev/null; then rm -rf "$old"; say "This PR renames $old to $f: the old name left out"; fi
+    if [ "$status" = renamed ] && [ -n "$old" ] && [ -e "$old" ] && ! git cat-file -e "$SHA:$old" 2>/dev/null; then rm -rf "$old"; say "$Of renames $old to $f: the old name left out"; fi
     if [ "$1" = first ]; then
-      if git checkout -q "$SHA" -- "$f"; then say "Using this PR's $f"; else warn "Couldn't take this PR's $f; main's copy is used"; fi
+      if git checkout -q "$SHA" -- "$f"; then say "Using ${of}'s $f"; else warn "Couldn't take ${of}'s $f; main's copy is used"; fi
     elif ! git diff --quiet "$SHA" -- "$f" 2>/dev/null || [ ! -e "$f" ]; then
-      if git checkout -q "$SHA" -- "$f"; then say "Put back this PR's $f (it had changed during the run)"; else warn "Couldn't put back this PR's $f"; fi
+      if git checkout -q "$SHA" -- "$f"; then say "Put back ${of}'s $f (it had changed during the run)"; else warn "Couldn't put back ${of}'s $f"; fi
     fi
   done < "$PR_SCOUT_FILES"
 }
+kept_sum() { if [ -f "$SCOUT_KEEP" ]; then cksum < "$SCOUT_KEEP"; else echo none; fi; }
+SCOUT_PIECES_RE=$'^(added|modified|removed|renamed|copied|changed)\t(\.github/agents/crew\.json|\.github/scout/|scripts/scout/|e2e/scout/core/)'
 if [ "$SCOUT_MODE" = pr ]; then
   PR_SCOUT_FILES=$(mktemp)
   if gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/files?per_page=100" --paginate --jq '.[] | "\(.status)\t\(.filename)\t\(.previous_filename // "")"' > "$PR_SCOUT_FILES.all"; then
-    grep -E $'^(added|modified|removed|renamed|copied|changed)\t(\.github/agents/crew\.json|\.github/scout/|scripts/scout/|e2e/scout/core/)' "$PR_SCOUT_FILES.all" > "$PR_SCOUT_FILES" || true
+    grep -E "$SCOUT_PIECES_RE" "$PR_SCOUT_FILES.all" > "$PR_SCOUT_FILES" || true
     if [ -s "$PR_SCOUT_FILES" ]; then use_pr_scout_files first; else say "This PR changes no Scout files: main's copies are used"; fi
   else
     warn "Couldn't read which Scout files this PR changes (gh api pulls/$NUMBER/files failed): main's copies of the core specs, seed and crew config are used, so a flow this PR corrects will fail as before"
+    : > "$PR_SCOUT_FILES"
+  fi
+  rm -f "$PR_SCOUT_FILES.all"
+elif [ "$SCOUT_MODE" = regression ] && [ -n "$MISSION_ID" ] && [ "$BASE_SHA" != "$SHA" ]; then
+  SCOUT_FILES_OF="this release"
+  PR_SCOUT_FILES=$(mktemp)
+  # GitHub lists at most 300 changed files in a comparison; a release larger than that is said, not guessed at.
+  if gh api "repos/$GITHUB_REPOSITORY/compare/$BASE_SHA...$SHA" --jq '.files // [] | .[] | "\(.status)\t\(.filename)\t\(.previous_filename // "")"' > "$PR_SCOUT_FILES.all"; then
+    grep -E "$SCOUT_PIECES_RE" "$PR_SCOUT_FILES.all" > "$PR_SCOUT_FILES" || true
+    [ "$(wc -l < "$PR_SCOUT_FILES.all" | tr -d ' ')" -lt 300 ] || warn "This release changes 300 files or more, which is all GitHub lists: a core spec it corrects beyond those runs as main's copy"
+    if [ -s "$PR_SCOUT_FILES" ]; then use_pr_scout_files first; else say "This release changes no Scout files: main's copies are used"; fi
+  else
+    warn "Couldn't read which Scout files this release changes (gh api compare failed): main's copies of the core specs, seed and crew config are used, so a flow one of its PRs corrected will fail"
     : > "$PR_SCOUT_FILES"
   fi
   rm -f "$PR_SCOUT_FILES.all"
@@ -173,6 +210,7 @@ if [ -n "$SCOUT_ONLY" ]; then
   case "$SCOUT_MODE" in regression|coverage) TIER=regression ;; smoke) TIER=smoke ;; *) TIER=$(impact_tier) ;; esac
   AGENT_RUNS=true; TURNS=40; BUDGET="only the flows named under FLOWS TO RE-RUN"
   [ -z "$SCOUT_ADJUST" ] || { TURNS=60; BUDGET="only the flows named under FLOWS TO RE-RUN, changed as ADJUSTMENTS asks"; }
+  [ "${SCOUT_ASKED:-0}" -eq 0 ] || { TURNS=60; BUDGET="only the flows named under FLOWS TO RE-RUN, corrected as FLOWS MARKED INTENDED says"; }
   SCOUT_ONLY_GREP=$(node -e 'import("./.crew/scripts/scout/steps.mjs").then(m=>process.stdout.write(m.onlyGrep(m.parseOnly(process.env.SCOUT_ONLY))))')
 elif [ "$SCOUT_MODE" = regression ] && [ -n "$MISSION_ID" ]; then
   # A release branch: the committed core and kept flows, run as they are. No agent.
@@ -285,6 +323,24 @@ reset_emulators() {
   ) || warn "Couldn't empty the emulators; the recorded run starts from what the agent left, with the seeds run again over it"
 }
 
+# One pass of Scout's agent. The recorded run uses the core specs, seed and crew config as laid out above,
+# not as the agent left them: an agent that "fixed" a PR's correct core spec back to main's made the PR fail
+# with nothing to fix. The one thing it may leave changed there is a flow it corrected because the change is
+# the intended one, and only once the run has checked the correction (corrections.mjs `settle`: a spec that
+# was deleted, skipped or left with fewer checks is put back, and so is a kept flow changed with none declared).
+CORRECTIONS_BASE=$(mktemp -d)/suites
+node .crew/scripts/scout/corrections.mjs snapshot "$CORRECTIONS_BASE"
+scout_pass() {  # $1 task, $2 prompt, $3 model, $4 turns
+  local pieces put_back
+  pieces=$(mktemp -d)/pieces
+  bash .crew/scripts/scout/pieces.sh snapshot "$pieces"
+  run_agent "$1" "$2" "$3" "$4" "Bash,Read,Write,Edit,Glob,Grep,mcp__playwright" --mcp-config .crew/scout/mcp.json
+  node .crew/scripts/scout/corrections.mjs settle "$CORRECTIONS_BASE" || warn "Couldn't check Scout's corrections: none is kept, and the committed specs run as they were laid out"
+  put_back=$(bash .crew/scripts/scout/pieces.sh restore "$pieces")
+  rm -rf "$(dirname "$pieces")"
+  [ -z "$put_back" ] || warn "Scout's agent changed Scout's own pieces; the recorded run uses them as they were laid out: $(tr '\n' ';' <<<"$put_back")"
+}
+
 # ---- Scout explores, seeds and writes specs
 SCOUT_AGENT_OUTCOME=skipped
 if [ "$AGENT_RUNS" = true ] && [ "$BUILD_OK" = true ]; then
@@ -305,6 +361,8 @@ SPECS FROM THE PREVIOUS RUN: $( [ "$REUSED" = true ] && echo 'yes, under e2e/sco
 FLOWS TO RE-RUN: ${SCOUT_ONLY:-(none: a full run)}
 PLAYWRIGHT GREP FOR THEM: ${SCOUT_ONLY_GREP:-(none)}
 ADJUSTMENTS: ${SCOUT_ADJUST:-(none)}
+INTENDED CHANGES: ${SCOUT_INTENDED_CHANGES:-(none)}
+FLOWS MARKED INTENDED: $( [ "${SCOUT_ASKED:-0}" -gt 0 ] && echo "$SCOUT_OUT/intended.json" || echo none)
 SEEDS THAT FAILED: $( [ -s "$SCOUT_OUT/seed-failures.txt" ] && echo "$SCOUT_OUT/seed-failures.txt" || echo none)
 EOF
 )
@@ -313,15 +371,8 @@ EOF
   else
     export SCOUT_FOCUS="$FOCUS" SCOUT_BUDGET="$BUDGET"
     case "$SCOUT_MODE" in regression) TASK=regression ;; coverage) TASK=coverage ;; smoke) TASK=smoke ;; *) TASK=qa ;; esac
-    # The recorded run uses the core specs, seed and crew config as laid out above, not as the agent left
-    # them: an agent that "fixed" a PR's correct core spec back to main's made the PR fail with nothing to fix.
-    PIECES=$(mktemp -d)/pieces
-    bash .crew/scripts/scout/pieces.sh snapshot "$PIECES"
-    run_agent "$TASK" "$PROMPT" "$MODEL" "$TURNS" "Bash,Read,Write,Edit,Glob,Grep,mcp__playwright" --mcp-config .crew/scout/mcp.json
+    scout_pass "$TASK" "$PROMPT" "$MODEL" "$TURNS"
     SCOUT_AGENT_OUTCOME=$( [ "$CLAUDE_EXIT" -eq 0 ] && echo success || echo failure)
-    PUT_BACK=$(bash .crew/scripts/scout/pieces.sh restore "$PIECES")
-    rm -rf "$(dirname "$PIECES")"
-    [ -z "$PUT_BACK" ] || warn "Scout's agent changed Scout's own pieces; the recorded run uses them as they were laid out: $(tr '\n' ';' <<<"$PUT_BACK")"
   fi
 fi
 export SCOUT_AGENT_OUTCOME
@@ -329,12 +380,50 @@ export SCOUT_AGENT_OUTCOME
 # ---- Run every Scout spec for the record: the verdict comes from this run, not the agent's own runs.
 # record.sh keeps the app up for it: a flow that failed only because the app wasn't answering is run again,
 # and a run where it kept going down is a broken run (HQ hears `qa error`), never a list of failed flows.
-use_pr_scout_files again
+recorded_run() {
+  use_pr_scout_files again
+  if ! bash .crew/scripts/scout/record.sh; then
+    if [ "$SCOUT_MODE" = pr ] && ! dry_run; then node .crew/scripts/scout/report.mjs || warn "Couldn't post the report on the PR"; fi
+    die "$(cat "$SCOUT_OUT/broke.txt" 2>/dev/null || echo "Scout's recorded run broke before it had results")"
+  fi
+}
 # Every spec starts from what its seed describes, not from what the agent's own runs left behind.
 if [ "$SCOUT_AGENT_OUTCOME" != skipped ]; then say "Emptying the emulators for the recorded run"; reset_emulators; fi
-if ! bash .crew/scripts/scout/record.sh; then
-  if [ "$SCOUT_MODE" = pr ] && ! dry_run; then node .crew/scripts/scout/report.mjs || warn "Couldn't post the report on the PR"; fi
-  die "$(cat "$SCOUT_OUT/broke.txt" 2>/dev/null || echo "Scout's recorded run broke before it had results")"
+recorded_run
+
+# ---- Existing flows that failed: the change this PR means to make, or a regression?
+# A committed flow (core or kept) the PR doesn't itself edit failed in the recorded run. Before that counts
+# as a failure, Scout's agent reads each one against the PR's task, its test plan, its Intended changes and
+# the diff, and says which it is (PROMPT.md, "Existing flows and intended changes"). A flow whose old check
+# no longer applies is rewritten to assert the new behaviour, and the flows are recorded again with it; a
+# regression, or one it can't decide, stays failed with the reason. Only on a full run of a PR: a re-run of
+# named flows was asked for those flows as they are, and a release's regression has no agent unless HQ names
+# the flows to correct. Never after an agent that already failed (the next one would fail the same way).
+if [ "$SCOUT_MODE" = pr ] && [ -z "$SCOUT_ONLY" ] && [ "$BUILD_OK" = true ] && [ "$SCOUT_AGENT_OUTCOME" != failure ] && ! dry_run; then
+  SCOUT_WAITING=$(node .crew/scripts/scout/corrections.mjs candidates || echo 0)
+  if [ "${SCOUT_WAITING:-0}" -gt 0 ]; then
+    say "$SCOUT_WAITING existing flow(s) failed. Scout decides for each: the change this PR means to make, or a regression"
+    kept_before=$(kept_sum)
+    TRIAGE_PROMPT=$(cat <<EOF
+Follow the section "Existing flows and intended changes" of the brief in .crew/scout/PROMPT.md, and nothing else in it.
+SCOUT_MODE: $SCOUT_MODE
+PR_NUMBER: $NUMBER
+SCOUT_BASE_URL: $SCOUT_BASE_URL
+FLOWS TO DECIDE: $SCOUT_OUT/triage.json
+SCOUT_FOCUS: ${FOCUS:-(none)}
+TEST PLAN: ${SCOUT_PLAN:-(none)}
+INTENDED CHANGES: ${SCOUT_INTENDED_CHANGES:-(none)}
+FLOWS MARKED INTENDED: $( [ "${SCOUT_ASKED:-0}" -gt 0 ] && echo "$SCOUT_OUT/intended.json" || echo none)
+EOF
+)
+    scout_pass qa "$TRIAGE_PROMPT" "${MODEL:-$(pick_model)}" 40
+    [ "$CLAUDE_EXIT" -eq 0 ] || warn "Scout's agent failed while deciding on the failed flows; those it left undecided stay failed"
+    if [ "$(kept_sum)" != "$kept_before" ]; then
+      say "Recording the flows again with the corrected specs"
+      reset_emulators
+      recorded_run
+    fi
+  fi
 fi
 
 # ---- Evidence to HQ (screenshots, videos, the specs), then the PR comment
