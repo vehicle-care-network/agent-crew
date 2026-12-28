@@ -12,7 +12,8 @@
 # those stay. A run a person sent with ADJUSTMENTS is asked to rewrite the named flow's spec and seed, which
 # may be a core one: that spec and its seed stay too, or the adjustment would never reach the verdict; its
 # edits to any other core spec go back. What the agent writes anywhere else under e2e/scout/ (its own flows, kept flows) is untouched;
-# the harness (e2e/scout/_support) is laid out on purpose like the rest and goes back.
+# the harness (e2e/scout/_support) is laid out on purpose like the rest and goes back, except a new helper of
+# the agent's own named after its PR (`_support/pr-<n>-*` or `pr<n>-*`), which its specs import.
 set -euo pipefail
 PIECES=(e2e/scout/core e2e/scout/_support .github/scout scripts/scout .github/agents/crew.json)
 cmd="${1:-}"; dir="${2:-}"
@@ -41,6 +42,12 @@ adjusted_specs() {
 agent_may_keep() {
   local a
   for a in ${ADJUSTED[@]+"${ADJUSTED[@]}"}; do [ "$1" = "$a" ] && return 0; done
+  # A helper of the agent's own for its PR specs, new and named after the PR (`pr-733-…` or `pr733-…`): no
+  # laid-out harness uses it, and taking it out leaves every spec that imports it unable to load.
+  case "$1" in
+    e2e/scout/_support/pr[0-9]*|e2e/scout/_support/pr-[0-9]*)
+      case "${1#e2e/scout/_support/}" in */*|*.spec.*) ;; *) [ ! -e "$dir/$1" ] && return 0 ;; esac ;;
+  esac
   [ "${SCOUT_MODE:-}" = coverage ] || return 1
   case "$1" in
     .github/scout/core-flows.md) return 0 ;;
