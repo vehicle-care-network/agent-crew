@@ -46,6 +46,31 @@ test('only the app under test counts: another host or port refusing is the flow\
   assert.deepEqual(unreachable([other, outside]).map((r) => r.title), ['Webhook']);
 });
 
+test('with byConsole, a flow whose console shows the app going away after its page loaded is unreachable', () => {
+  // Scout's run on SmogSupport: next dev restarted mid-flow, the page's requests were refused, and the check timed out.
+  const invoicing = {
+    title: 'Fleet invoicing › shop files an invoice',
+    status: 'failed',
+    error: 'Error: expect(locator).toBeVisible() failed',
+    problems: ['console: Request to /api/invoices/wheels failed: Failed to fetch', 'console: Failed to load resource: net::ERR_CONNECTION_REFUSED'],
+  };
+  const fetchOnly = { title: 'Fetch', status: 'timedOut', error: 'Test timeout of 90000ms exceeded.', problems: ['console: Request to /api/prices failed: Failed to fetch'] };
+  const appUrl = { title: 'Absolute', status: 'failed', error: 'x', problems: ['console: GET http://localhost:3000/api/x net::ERR_CONNECTION_RESET'] };
+  const rows = [invoicing, fetchOnly, appUrl];
+  assert.deepEqual(unreachable(rows, 'http://localhost:3000', { byConsole: true }).map((r) => r.title), rows.map((r) => r.title));
+  // Without it (record.sh's check after the second run), only a refused first page counts.
+  assert.deepEqual(unreachable(rows, 'http://localhost:3000'), []);
+});
+
+test('with byConsole, a real failure with the app up is still a failed flow', () => {
+  const real = { title: 'Prices', status: 'failed', error: 'Error: expect(page).not.toHaveURL(expected) failed', problems: ['page error: Invalid or unexpected token', 'HTTP 500: POST /api/prices'] };
+  const otherHost = { title: 'Webhook', status: 'failed', error: 'x', problems: ['console: GET http://localhost:4600/hook net::ERR_CONNECTION_REFUSED'] };
+  const externalFetch = { title: 'Maps', status: 'failed', error: 'x', problems: ['console: TypeError: Failed to fetch', 'console: fetch https://maps.example.com/geo failed: Failed to fetch'] };
+  const passed = { title: 'Smoke', status: 'passed', error: '', problems: ['console: Failed to load resource: net::ERR_CONNECTION_REFUSED'] };
+  const noConsole = { title: 'Quiet', status: 'failed', error: 'Error: expect(locator).toBeVisible() failed' };
+  assert.deepEqual(unreachable([real, otherHost, externalFetch, passed, noConsole], 'http://localhost:3000', { byConsole: true }), []);
+});
+
 test('a test.fail() flow that failed as declared passes; one that passed instead fails', () => {
   assert.equal(statusOf({ status: 'expected' }, { status: 'failed' }), 'passed');
   assert.equal(statusOf({ status: 'expected' }, { status: 'timedOut' }), 'passed');
