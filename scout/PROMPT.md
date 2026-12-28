@@ -122,6 +122,9 @@ eight things in fifteen. In particular:
 5. **Write specs** in `e2e/scout/pr-<PR_NUMBER>-<flow>.spec.ts`:
    - import `test`, `evidence`, `SCOUT` and the login helpers from `./_support/scout` (never
      `test` from `@playwright/test`, or the console capture is lost);
+   - a helper your specs share goes inline in the spec or in `e2e/scout/pr-<PR_NUMBER>-support.ts`
+     (imported as `./pr-<PR_NUMBER>-support`). Anything else you add under `e2e/scout/_support/` is
+     deleted before the recorded run, and a spec that imports it fails to load;
    - call `evidence(page, testInfo, '<what this proves>', [highlights])` at each step a reviewer would want
      to see, typically 2 to 5 per flow. **Highlight what this PR changed** on that screen, from the diff:
      the new button, the edited row, the message that now appears. Pass locators, or
@@ -199,7 +202,8 @@ right and only its verdict is out of date. Change no spec or seed; just run the 
 - Never edit the committed core specs and seeds in `e2e/scout/core/`, the harness in `e2e/scout/_support/`,
   `.github/scout/`, `scripts/scout/` or `.github/agents/crew.json`, even when the working tree looks wrong
   to you: the workflow laid them out on purpose (on a PR, the PR's own corrections win over main's), and
-  the recorded run must use them as they were. Two exceptions: mode `coverage` adds new core specs and
+  the recorded run must use them as they were: an edit there is undone, and a file you add there is
+  deleted before the recorded run (a helper of your own goes in `e2e/scout/pr-<PR_NUMBER>-support.ts`). Two exceptions: mode `coverage` adds new core specs and
   fills its column, as above; and when `ADJUSTMENTS` names a core flow, rewrite that spec and its seed as
   asked. If a core spec looks wrong otherwise, leave it and say so in `summary.md` on its own line:
   `Core spec looks wrong: <path> — <why>`.
