@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { brokenRun, coversPr, loadTests, markInPr, scopeOf, statusOf, unreachable } from './results.mjs';
+import { brokenRun, coversPr, loadTests, markInPr, scopeOf, statusOf, timedOutOnly, unreachable } from './results.mjs';
 
 const rows = [{ file: 'core/pending-orders.spec.ts' }, { file: 'core/smoke.spec.ts' }, { file: 'pr-12-dates.spec.ts' }, { file: 'features/orders/edit.spec.ts' }];
 
@@ -99,6 +99,50 @@ test('report.mjs counts an expected failure as passed and an unexpected pass as 
     write([spec('timers save', 'unexpected', { status: 'passed', duration: 2000 }), smoke]);
     assert.match(loadTests(out)[0].error, /test\.fail\(\) but passed/);
     assert.match(report(), /1 of 2 flows failed/);
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+});
+
+const visible = 'Error: expect(locator).toBeVisible() failed\n\nLocator: getByRole(\'heading\', { name: \'Activity\' })\nExpected: visible\nTimeout: 15000ms\nError: element(s) not found';
+const text = 'Error: expect(locator).toHaveText(expected) failed\n\nLocator: getByTestId(\'count\')\nExpected: "3"\nReceived: "2"\nTimeout: 15000ms';
+
+test('an attempt that only waited too long is a timeout; a wrong value never is', () => {
+  const failed = (...messages) => ({ status: 'failed', error: { message: messages[0] }, errors: messages.map((message) => ({ message })) });
+  assert.equal(timedOutOnly(failed(visible)), true);
+  assert.equal(timedOutOnly(failed('\u001b[31mError: Timed out 15000ms waiting for expect(locator).toBeVisible()\u001b[39m')), true);
+  assert.equal(timedOutOnly(failed('Error: expect(page).toHaveURL(expected) failed\n\nExpected pattern: /\\/activity/\nReceived string: "http://localhost:3000/"\nTimeout: 15000ms')), true);
+  assert.equal(timedOutOnly(failed('TimeoutError: page.waitForURL: Timeout 15000ms exceeded.')), true);
+  assert.equal(timedOutOnly(failed('TimeoutError: locator.waitFor: Timeout 15000ms exceeded.')), true);
+  assert.equal(timedOutOnly({ status: 'timedOut', errors: [{ message: 'Test timeout of 90000ms exceeded.' }, { message: 'Error: locator.click: Test timeout of 90000ms exceeded.' }] }), true);
+
+  assert.equal(timedOutOnly(failed(text)), false);
+  assert.equal(timedOutOnly(failed('Error: Timed out 15000ms waiting for expect(locator).toHaveCount(expected)\n\nExpected: 3\nReceived: 2')), false);
+  assert.equal(timedOutOnly(failed('Error: expect(locator).not.toBeVisible() failed')), false);
+  assert.equal(timedOutOnly(failed('Error: expect(received).toBe(expected)')), false);
+  assert.equal(timedOutOnly(failed('Error: page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:3000/')), false);
+  // A soft check with a wrong value beside the timeout: the wrong value stands.
+  assert.equal(timedOutOnly(failed(visible, text)), false);
+  assert.equal(timedOutOnly({ status: 'failed' }), false);
+  assert.equal(timedOutOnly({ status: 'passed' }), false);
+});
+
+test('a flow that passed on retry after a timeout passes, saying so; after a wrong value it fails', () => {
+  const out = mkdtempSync(join(tmpdir(), 'scout-results-'));
+  const spec = (title, ...results) => ({ title, file: 'pr-64-speed.spec.ts', tests: [{ projectName: 'desktop', status: results.at(-1).status === 'passed' && results.length > 1 ? 'flaky' : 'unexpected', results }] });
+  const fail = (message) => ({ status: 'failed', duration: 17000, error: { message }, errors: [{ message }] });
+  const pass = { status: 'passed', duration: 4000 };
+  const report = () => execFileSync(process.execPath, [fileURLToPath(new URL('./report.mjs', import.meta.url)), '--dry-run'], { env: { ...process.env, SCOUT_OUT: out, SCOUT_ONLY: '' }, encoding: 'utf8' });
+  try {
+    writeFileSync(join(out, 'results.json'), JSON.stringify({ suites: [{ title: 'pr-64-speed.spec.ts', specs: [spec('sections open', fail(visible), pass), spec('counts', fail(text), pass), spec('saves', fail(text), fail(text))] }] }));
+    const [slow, wrong, broken] = loadTests(out);
+    assert.deepEqual([slow.status, slow.error, slow.seconds], ['passed', '', 4]);
+    assert.equal(slow.retried, 'Error: expect(locator).toBeVisible() failed');
+    assert.deepEqual([wrong.status, wrong.error, wrong.seconds, wrong.retried], ['failed', 'Error: expect(locator).toHaveText(expected) failed', 17, undefined]);
+    assert.deepEqual([broken.status, broken.retried], ['failed', undefined]);
+    const body = report();
+    assert.match(body, /2 of 3 flows failed/);
+    assert.match(body, /sections open \| this PR \| 0 \| 4s \| passed on retry; the first run timed out: `Error: expect\(locator\)\.toBeVisible\(\) failed`/);
   } finally {
     rmSync(out, { recursive: true, force: true });
   }
