@@ -82,6 +82,8 @@ test('a test.fail() flow that failed as declared passes; one that passed instead
   assert.equal(statusOf({ status: 'flaky' }, { status: 'passed' }), 'passed');
   // Retried, a test.fail() flow that passed then failed as declared is flaky: the pass still fails it.
   assert.equal(statusOf({ status: 'flaky', expectedStatus: 'failed' }, { status: 'passed' }), 'failed');
+  // One that timed out first and then failed as declared passed on retry.
+  assert.equal(statusOf({ status: 'flaky', expectedStatus: 'failed' }, { status: 'failed' }), 'passed');
   assert.equal(statusOf({ status: 'skipped' }, { status: 'skipped' }), 'skipped');
   assert.equal(statusOf({ status: 'skipped' }, {}), 'skipped');
 });
@@ -109,6 +111,21 @@ test('report.mjs counts an expected failure as passed and an unexpected pass as 
     const [row] = loadTests(out);
     assert.deepEqual([row.status, row.seconds, row.retried], ['failed', 3, undefined]);
     assert.match(row.error, /test\.fail\(\) but passed/);
+    assert.match(report(), /1 of 2 flows failed/);
+
+    // A first attempt that only timed out (a cold compile), then failing as declared: passed on retry.
+    const cold = { status: 'timedOut', duration: 90000, error: { message: 'Test timeout of 90000ms exceeded.' }, errors: [{ message: 'Test timeout of 90000ms exceeded.' }] };
+    const slow = { ...retried, tests: [{ ...retried.tests[0], results: [cold, bug] }] };
+    write([slow, smoke]);
+    const [warm] = loadTests(out);
+    assert.deepEqual([warm.status, warm.error, warm.seconds, warm.retried], ['passed', '', 2, 'Test timeout of 90000ms exceeded.']);
+    assert.match(report(), /All 2 flows passed/);
+
+    // A first attempt that broke on something other than a wait (a crash), then failing as declared: failed, from that attempt.
+    const crash = { status: 'timedOut', duration: 90000, error: { message: 'TypeError: cannot read properties of undefined' }, errors: [{ message: 'Test timeout of 90000ms exceeded.' }, { message: 'TypeError: cannot read properties of undefined' }] };
+    write([{ ...retried, tests: [{ ...retried.tests[0], results: [crash, bug] }] }, smoke]);
+    const [broke] = loadTests(out);
+    assert.deepEqual([broke.status, broke.error, broke.retried], ['timedOut', 'TypeError: cannot read properties of undefined', undefined]);
     assert.match(report(), /1 of 2 flows failed/);
   } finally {
     rmSync(out, { recursive: true, force: true });

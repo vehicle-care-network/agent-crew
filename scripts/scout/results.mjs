@@ -101,7 +101,7 @@ export function unreachable(rows, baseUrl = '', { byConsole = false } = {}) {
 export function statusOf(t, result) {
   const status = result.status || 'skipped';
   if (status === 'skipped') return status;
-  if (t.status === 'expected') return 'passed';
+  if (t.status === 'expected' || recovered(t, result)) return 'passed';
   if (passedDespiteFail(t, result)) return 'failed';
   return status;
 }
@@ -129,31 +129,43 @@ export function timedOutOnly(result) {
 const passedDespiteFail = (t, result) =>
   result.status === 'passed' && (t.status === 'unexpected' || (t.status === 'flaky' && t.expectedStatus === 'failed'));
 
+/** The status Playwright expects of an attempt: 'failed' for a `test.fail()` flow, else 'passed'. */
+const expectedOf = (t) => t.expectedStatus || 'passed';
+
+/**
+ * Whether `result` is the attempt that came out as expected after an earlier one didn't (a `flaky` test):
+ * a pass, or a `test.fail()` flow failing as declared. `attemptOf` only reports it when every attempt
+ * that didn't come out as expected merely timed out, so the row passed on retry.
+ */
+const recovered = (t, result) => t.status === 'flaky' && result.status === expectedOf(t);
+
 /**
  * The attempt a row reports. record.sh runs each failed flow once more (`--retries=1`): `next dev`
  * compiles a page on its first visit, which can take longer than a check waits, and a guarded page can't
  * be warmed before sign-in. A flow that passed on retry (`flaky`) counts as passed only when every failed
  * attempt merely timed out; one that failed on a wrong value first is reported failed, from that attempt.
+ * A `test.fail()` flow follows the same rule, with "failed as declared" in place of "passed": one whose
+ * first attempt timed out and whose retry failed as declared passes; one that passed (an unexpected pass)
+ * is reported from that pass.
  */
 function attemptOf(t) {
   const results = t.results || [];
   const last = results[results.length - 1] || {};
   if (t.status !== 'flaky') return last;
-  if (t.expectedStatus === 'failed') return results.find((r) => r.status === 'passed') || last;
-  const failed = results.filter((r) => r.status !== 'passed' && r.status !== 'skipped');
-  return failed.every(timedOutOnly) ? last : failed[failed.length - 1];
+  const missed = results.filter((r) => r.status !== expectedOf(t) && r.status !== 'skipped');
+  return missed.every(timedOutOnly) ? last : missed[missed.length - 1];
 }
 
-/** For a flow that passed on retry, the first line of what its failed attempt said. */
+/** For a flow that passed on retry, the first line of what its timed-out attempt said. */
 function retriedAfter(t, result) {
-  if (t.status !== 'flaky' || result.status !== 'passed' || t.expectedStatus === 'failed') return undefined;
-  const failed = (t.results || []).find((r) => r.status !== 'passed' && r.status !== 'skipped');
-  return plain(failed?.error?.message).split('\n')[0] || 'timed out';
+  if (!recovered(t, result)) return undefined;
+  const missed = (t.results || []).find((r) => r.status !== expectedOf(t) && r.status !== 'skipped');
+  return plain(missed?.error?.message).split('\n')[0] || 'timed out';
 }
 
 /** The first line of the failure, or why a `test.fail()` flow that passed counts as failed; '' when it passed. */
 function errorOf(t, result) {
-  if (t.status === 'expected') return '';
+  if (t.status === 'expected' || recovered(t, result)) return '';
   if (passedDespiteFail(t, result)) return 'Marked test.fail() but passed: remove the annotation if the bug it documents is fixed.';
   return result.error?.message?.replace(/\u001b\[[0-9;]*m/g, '').split('\n')[0] || '';
 }
