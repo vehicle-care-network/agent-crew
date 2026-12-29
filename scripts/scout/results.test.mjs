@@ -80,6 +80,8 @@ test('a test.fail() flow that failed as declared passes; one that passed instead
   assert.equal(statusOf({ status: 'unexpected' }, { status: 'failed' }), 'failed');
   assert.equal(statusOf({ status: 'unexpected' }, { status: 'timedOut' }), 'timedOut');
   assert.equal(statusOf({ status: 'flaky' }, { status: 'passed' }), 'passed');
+  // Retried, a test.fail() flow that passed then failed as declared is flaky: the pass still fails it.
+  assert.equal(statusOf({ status: 'flaky', expectedStatus: 'failed' }, { status: 'passed' }), 'failed');
   assert.equal(statusOf({ status: 'skipped' }, { status: 'skipped' }), 'skipped');
   assert.equal(statusOf({ status: 'skipped' }, {}), 'skipped');
 });
@@ -98,6 +100,15 @@ test('report.mjs counts an expected failure as passed and an unexpected pass as 
 
     write([spec('timers save', 'unexpected', { status: 'passed', duration: 2000 }), smoke]);
     assert.match(loadTests(out)[0].error, /test\.fail\(\) but passed/);
+    assert.match(report(), /1 of 2 flows failed/);
+
+    // With --retries=1 the unexpected pass is retried; failing as declared then makes it flaky.
+    const bug = { status: 'failed', duration: 2000, error: { message: 'Error: expect(locator).toHaveText(expected) failed' } };
+    const retried = { title: 'timers save', file: 'core/admin-scheduling.spec.ts', tests: [{ projectName: 'desktop', status: 'flaky', expectedStatus: 'failed', results: [{ status: 'passed', duration: 3000 }, bug] }] };
+    write([retried, smoke]);
+    const [row] = loadTests(out);
+    assert.deepEqual([row.status, row.seconds, row.retried], ['failed', 3, undefined]);
+    assert.match(row.error, /test\.fail\(\) but passed/);
     assert.match(report(), /1 of 2 flows failed/);
   } finally {
     rmSync(out, { recursive: true, force: true });

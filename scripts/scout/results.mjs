@@ -102,7 +102,7 @@ export function statusOf(t, result) {
   const status = result.status || 'skipped';
   if (status === 'skipped') return status;
   if (t.status === 'expected') return 'passed';
-  if (t.status === 'unexpected' && status === 'passed') return 'failed';
+  if (passedDespiteFail(t, result)) return 'failed';
   return status;
 }
 
@@ -122,6 +122,14 @@ export function timedOutOnly(result) {
 }
 
 /**
+ * Whether `result` is a `test.fail()` flow's attempt that passed: an unexpected pass, so the flow failed.
+ * Retried (`--retries=1`), such a flow can fail as declared on its second attempt and come back `flaky`;
+ * the pass still stands, and is the attempt reported.
+ */
+const passedDespiteFail = (t, result) =>
+  result.status === 'passed' && (t.status === 'unexpected' || (t.status === 'flaky' && t.expectedStatus === 'failed'));
+
+/**
  * The attempt a row reports. record.sh runs each failed flow once more (`--retries=1`): `next dev`
  * compiles a page on its first visit, which can take longer than a check waits, and a guarded page can't
  * be warmed before sign-in. A flow that passed on retry (`flaky`) counts as passed only when every failed
@@ -131,13 +139,14 @@ function attemptOf(t) {
   const results = t.results || [];
   const last = results[results.length - 1] || {};
   if (t.status !== 'flaky') return last;
+  if (t.expectedStatus === 'failed') return results.find((r) => r.status === 'passed') || last;
   const failed = results.filter((r) => r.status !== 'passed' && r.status !== 'skipped');
   return failed.every(timedOutOnly) ? last : failed[failed.length - 1];
 }
 
 /** For a flow that passed on retry, the first line of what its failed attempt said. */
 function retriedAfter(t, result) {
-  if (t.status !== 'flaky' || result.status !== 'passed') return undefined;
+  if (t.status !== 'flaky' || result.status !== 'passed' || t.expectedStatus === 'failed') return undefined;
   const failed = (t.results || []).find((r) => r.status !== 'passed' && r.status !== 'skipped');
   return plain(failed?.error?.message).split('\n')[0] || 'timed out';
 }
@@ -145,7 +154,7 @@ function retriedAfter(t, result) {
 /** The first line of the failure, or why a `test.fail()` flow that passed counts as failed; '' when it passed. */
 function errorOf(t, result) {
   if (t.status === 'expected') return '';
-  if (t.status === 'unexpected' && result.status === 'passed') return 'Marked test.fail() but passed: remove the annotation if the bug it documents is fixed.';
+  if (passedDespiteFail(t, result)) return 'Marked test.fail() but passed: remove the annotation if the bug it documents is fixed.';
   return result.error?.message?.replace(/\u001b\[[0-9;]*m/g, '').split('\n')[0] || '';
 }
 
