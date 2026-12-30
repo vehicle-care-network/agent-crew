@@ -30,12 +30,21 @@ if [ -f "$OUT/next-dev.pid" ]; then
   # The log of the run that ended is kept: it says why the app stopped answering.
   [ -f "$OUT/next-dev.log" ] && mv "$OUT/next-dev.log" "$OUT/next-dev.$(date +%s).log"
 fi
+rm -f "$OUT/next-dev.exit"
 
 set -a; . ./.env.local; set +a
-# Job control gives the server its own process group, so stop-env.sh can stop the whole tree.
+# A heap cap that leaves room for Chromium, the emulators and Scout's agent (heap-cap.mjs says why), so
+# `next dev` restarts itself before the kernel kills it for memory. One the repo set is kept.
+cap=$(node "$(dirname "$0")/heap-cap.mjs" 2>/dev/null || true)
+if [ -n "$cap" ]; then
+  export NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--max-old-space-size=${cap% *}"
+  echo "[ScoutEnv] Next dev's heap is capped at ${cap% *} MB of the ${cap#* } MB this computer has, so it restarts itself before memory runs out"
+fi
+# Job control gives the server its own process group, so stop-env.sh can stop the whole tree. The shell
+# around `next dev` writes how it ended to next-dev.exit, for record.sh to say when the app goes down.
 set -m
 env -u CLAUDE_CODE_OAUTH_TOKEN -u ANTHROPIC_API_KEY -u GH_TOKEN -u GITHUB_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL \
-  npx next dev -p "$APP_PORT" > "$OUT/next-dev.log" 2>&1 &
+  bash -c 'npx next dev -p "$1"; echo "$?" > "$2"' next-dev "$APP_PORT" "$OUT/next-dev.exit" > "$OUT/next-dev.log" 2>&1 &
 echo $! > "$OUT/next-dev.pid"
 # Part of what keeps this checkout's Scout environment taken (env-lock.sh), and of what the next run stops
 # if this one is killed before it can.

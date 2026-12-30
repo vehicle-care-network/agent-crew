@@ -39,16 +39,49 @@ rm -f "$OUT/broke.txt" "$OUT/results.unreachable.json"
 
 answers() { curl -s -o /dev/null --max-time 10 "$READY"; }
 
+# Why the app went down, as far as this computer can tell, so a failure names its cause: how `next dev`
+# ended (start-app.sh writes its exit status), or that it is still running with its server gone (Next's
+# own process stays when the kernel kills its server), whether the kernel killed something for memory
+# (oom_kill in the cgroup's memory.events), and how much memory is left.
+why_down() {
+  local pid code cg
+  pid=$(cat "$OUT/next-dev.pid" 2>/dev/null || true)
+  code=$(cat "$OUT/next-dev.exit" 2>/dev/null || true)
+  if [ -n "$code" ]; then
+    if [ "$code" -gt 128 ] 2>/dev/null; then
+      echo "[Scout] next dev exited with status $code (killed by SIG$(kill -l $((code - 128)) 2>/dev/null || echo "NAL $((code - 128))"))"
+    else
+      echo "[Scout] next dev exited with status $code"
+    fi
+  elif [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+    echo "[Scout] next dev (pid $pid) is still running, but its server isn't answering"
+  else
+    echo "[Scout] next dev isn't running, and how it ended wasn't recorded"
+  fi
+  cg="/sys/fs/cgroup$(sed -n 's/^0:://p' /proc/self/cgroup 2>/dev/null)"
+  if [ -r "${cg%/}/memory.events" ]; then
+    echo "[Scout] ${cg%/}/memory.events (oom_kill above 0: the kernel killed a process for lack of memory):"
+    sed 's/^/    /' "${cg%/}/memory.events"
+  fi
+  if command -v free >/dev/null 2>&1; then
+    echo "[Scout] Memory now (free -m):"
+    free -m | sed 's/^/    /'
+  fi
+}
+
 # Leaves the app answering, or returns 1. $1 says when it was found down, for the log.
 ensure_app() {
   answers && return 0
   echo "[Scout] The app isn't answering at $BASE ($1). Last lines of $OUT/next-dev.log:"
-  tail -30 "$OUT/next-dev.log" 2>/dev/null || true
+  tail -80 "$OUT/next-dev.log" 2>/dev/null || true
+  # Next restarting itself near its heap cap says so; such a line above the tail still names the cause.
+  grep -E 'approaching the used memory threshold|heap out of memory|Reached heap limit' "$OUT/next-dev.log" 2>/dev/null | tail -3 | sed 's/^/[Scout] next-dev.log: /' || true
   # A dev server restarting itself is back within seconds; starting a second one beside it would take its port.
   for _ in $(seq 1 20); do
     sleep 3
     if answers; then echo "[Scout] The app is answering again on its own"; return 0; fi
   done
+  why_down
   echo "[Scout] Starting the app again"
   bash "$HERE/start-app.sh"
 }
