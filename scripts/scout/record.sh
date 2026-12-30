@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# The recorded run: every Scout spec, once, against the app as it stands. The verdict HQ and the PR comment
-# show comes from this run, so it must be about the app's code and never about whether the app was up.
+# The recorded run: every Scout spec, once (a failed one twice, see run_flows), against the app as it
+# stands. The verdict HQ and the PR comment show comes from this run, so it must be about the app's code
+# and never about whether the app was up.
 #
 # `next dev` can stop answering in the middle of a run (it restarts itself when memory runs short, and
 # Scout's agent has a shell). A flow that then fails with "connection refused" on its first page says
@@ -98,7 +99,11 @@ broke() {
 run_flows() {
   rm -f "$OUT/results.json"
   mkdir -p "$OUT"
-  local args=(test -c "$CONFIG")
+  # A failed flow runs once more: `next dev` compiles a page on its first visit, and a signed-in page
+  # can't be warmed before it (start-app.sh's curl is redirected to sign-in), so the first check on it can
+  # run out of time on the compile alone. results.mjs counts a pass on retry only when the failed attempt
+  # merely timed out; a wrong value stays failed. Only here: Scout's agent runs the specs with no retry.
+  local args=(test -c "$CONFIG" --retries=1)
   if [ -n "${SCOUT_ONLY_GREP:-}" ]; then
     echo "Re-running only: $SCOUT_ONLY_GREP"
     args+=(--grep "$SCOUT_ONLY_GREP")
