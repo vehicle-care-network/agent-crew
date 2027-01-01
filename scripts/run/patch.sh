@@ -123,7 +123,8 @@ git add -A
 flow_wrong=
 # Or the red flows need no change at all, only a new verdict (agent-out/rerun.json: `only`, `why`): the
 # verdict Patch was sent with is stale (Scout's own reading of the results has since been fixed, say, a
-# test.fail() flow counted as failed), and the committed flow and the code are both right. Patch can't
+# test.fail() flow counted as failed), or the flow broke on Scout's environment going down under it (a
+# refused or cut-off page Scout's own outage check missed), and the flow and the code are both right. Patch can't
 # fix that and must not edit the flow, so the same report asks HQ to re-run Scout on those flows, with an
 # adjustment that starts with the marker pieces.sh knows: Scout changes nothing and its edits go back.
 # Keep this string in step with the copy in scripts/scout/pieces.sh (adjusted_specs), scout/PROMPT.md and
