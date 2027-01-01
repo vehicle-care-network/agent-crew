@@ -76,7 +76,11 @@ function baseBody() {
   const rows = tests
     .map((t) => {
       const where = !isCore(t) ? 'this PR' : t.inPr ? 'core, changed in this PR' : 'core';
-      const notes = [t.error && `\`${t.error.slice(0, 140)}\``, t.problems.length && `${t.problems.length} console/server error(s)`]
+      const notes = [
+        t.error && `\`${t.error.slice(0, 140)}\``,
+        t.retried && `passed on retry; the first run timed out: \`${t.retried.slice(0, 120)}\``,
+        t.problems.length && `${t.problems.length} console/server error(s)`,
+      ]
         .filter(Boolean)
         .join('<br>');
       return `| ${icon(t.status)} | ${t.title}${t.project === 'mobile' ? ' (mobile)' : ''} | ${where} | ${t.shots.length} | ${t.seconds}s | ${notes || ''} |`;
