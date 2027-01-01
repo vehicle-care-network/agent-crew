@@ -8,14 +8,18 @@
 # So the app is checked before the run, and started again when it is down. Flows that still failed only
 # because the app wasn't answering are run once more on an app that is: a first page refused, or a console
 # showing the app's requests refused after the page loaded, which then fails on a timed-out check, or (when
-# `next dev` went down during the run) a page whose only error is a script cut off mid-restart. The whole
-# set runs again, so a flow that failed beside them for the same outage gets its second run too. On the
-# second run the console and cut-off rules count only when `next dev` went down during it (it logged a
-# restart, was started again, ended, or isn't answering after the run): a flow that fails again on an app
-# that stayed up is reported as failed. If flows still failed only for the app going down, the run is
-# reported as broken (not as failed flows): the reason goes to $SCOUT_OUT/broke.txt, the results are set
-# aside as results.unreachable.json, and this exits 1. Whenever flows fail, next-dev.log's restart lines
-# are printed, so the run's log says whether the app restarted under them.
+# `next dev` went down during the run) a page whose only error is a script cut off mid-restart. Every flow
+# that failed runs again (not only those), so a flow that failed beside them for the same outage gets its
+# second run too; the flows that passed don't, as a second full set compiles every route again and fills
+# `next dev`'s heap at about the same point. The second run starts on a fresh `next dev` (start-app.sh,
+# even when the app answers), and its results are merged over the first run's (second-pass.mjs), so the
+# report still shows every flow. On the second run the console and cut-off rules count only when `next dev`
+# went down during it (it logged a restart, was started again, ended, or isn't answering after the run): a
+# flow that fails again on an app that stayed up is reported as failed. If flows still failed only for the
+# app going down, the run is reported as broken (not as failed flows): the reason goes to
+# $SCOUT_OUT/broke.txt, the results are set aside as results.unreachable.json, and this exits 1. Whenever
+# flows fail, next-dev.log's restart lines are printed, so the run's log says whether the app restarted
+# under them.
 #
 # A run that leaves no results at all (Playwright killed, or a spec that fails to load) is broken too: what
 # Playwright printed (playwright.log) and the app's last lines are shown, it is run once more (not after a
@@ -120,15 +124,18 @@ broke() {
 }
 
 # Failed flows are results, so Playwright's exit status alone doesn't stop the run; it is kept for
-# broken-run.mjs, which says why a run left no results.
+# broken-run.mjs, which says why a run left no results. $1 narrows the run to the flows it matches
+# (SCOUT_ONLY_GREP when empty); $2 is where Playwright writes this run's screenshots and videos (the
+# config's outputDir when empty), which it empties first.
 run_flows() {
   rm -f "$OUT/results.json"
   mkdir -p "$OUT"
-  local args=(test -c "$CONFIG")
-  if [ -n "${SCOUT_ONLY_GREP:-}" ]; then
-    echo "Re-running only: $SCOUT_ONLY_GREP"
-    args+=(--grep "$SCOUT_ONLY_GREP")
+  local args=(test -c "$CONFIG") grep="${1:-${SCOUT_ONLY_GREP:-}}"
+  if [ -n "$grep" ]; then
+    echo "Re-running only: $grep"
+    args+=(--grep "$grep")
   fi
+  [ -n "${2:-}" ] && args+=(--output "$2")
   # The specs run under the app's emulator environment, as the seeds do (seed.sh): a spec that imports the
   # repo's scripts/scout/fixtures.mjs to read what its flow wrote needs the emulator hosts and the demo
   # project id, or its guard exits before any test. Only Scout's own .env.local (dummy values) is loaded.
@@ -152,17 +159,17 @@ run_flows() {
   return 1
 }
 
-# run_flows, once more when the first run left no results; a second empty run is a broken run. A spec
-# that fails to load (results.mjs `brokenRun`: "Playwright couldn't load the flows") fails the same way
-# again, so that is broken at once.
+# run_flows (with its arguments), once more when the first run left no results; a second empty run is a
+# broken run. A spec that fails to load (results.mjs `brokenRun`: "Playwright couldn't load the flows")
+# fails the same way again, so that is broken at once.
 run_recorded() {
-  run_flows && return 0
+  run_flows "$@" && return 0
   case "$BROKEN_WHY" in
     "Playwright couldn't load the flows"*) broke "Scout's recorded run left no results: $BROKEN_WHY. See playwright.log in the run's log." ;;
   esac
   echo "[Scout] Running the flows once more"
   ensure_app "after a run with no results" || broke "Scout's recorded run left no results ($BROKEN_WHY), and the app under test then wasn't answering at $BASE and couldn't be started again; see playwright.log and next-dev.log in the run's log."
-  run_flows && return 0
+  run_flows "$@" && return 0
   broke "Scout's recorded run left no results, twice: $BROKEN_WHY. See playwright.log in the run's log."
 }
 
@@ -182,12 +189,24 @@ how="--console"
 went_down "$mark" && how="--console --cut-off"
 down=$(unreachable $how)
 if [ -n "$down" ]; then
-  echo "[Scout] $(wc -l <<<"$down" | tr -d ' ') flow(s) failed only because the app wasn't answering; running the flows again:"
+  echo "[Scout] $(wc -l <<<"$down" | tr -d ' ') flow(s) failed only because the app wasn't answering; running every flow that failed again, on a fresh next dev:"
   sed 's/^/  - /' <<<"$down"
-  ensure_app "during the recorded run" || broke "The app under test stopped answering at $BASE during the flows, and couldn't be started again. Nothing was tested; see next-dev.log in the run's log."
+  # The first pass is set aside, and the second merged over it, so the flows that passed stay in the report.
+  first="$OUT/first-pass"
+  rm -rf "$first" && mkdir -p "$first"
+  cp "$OUT/results.json" "$first/"
+  [ -f "$OUT/steps.json" ] && cp "$OUT/steps.json" "$first/"
+  retry=$(SCOUT_OUT="$OUT" node "$HERE/second-pass.mjs" grep)
+  # Started again even when it answers: a `next dev` that restarted itself for memory is back, but its heap
+  # fills again as the second pass compiles routes. A fresh one starts empty, with its pages warmed.
+  answers || why_down
+  echo "[Scout] Starting the app again for the second run"
+  bash "$HERE/start-app.sh" || broke "The app under test stopped answering at $BASE during the flows, and couldn't be started again. Nothing was tested; see next-dev.log in the run's log."
   bash "$HERE/seed.sh" || echo "::warning::[Scout] A seed failed before the second recorded run; flows that read its data may fail for that"
   mark=$(app_mark)
-  run_recorded
+  # Its own output folder: Playwright empties the one it writes to, and the first pass's videos are there.
+  run_recorded "$retry" "$OUT/results-again"
+  SCOUT_OUT="$OUT" node "$HERE/second-pass.mjs" merge "$first" || echo "::warning::[Scout] The second run couldn't be merged with the first; the report shows only the flows run again"
   how=""
   went_down "$mark" && how="--console --cut-off"
   down=$(unreachable $how)
