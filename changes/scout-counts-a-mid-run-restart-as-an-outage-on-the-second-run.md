@@ -11,3 +11,10 @@
   too: on the first run it is run again, and on the second the run is reported as broken, with the
   restart line it logged quoted (none from the first run), so HQ sends it back to Scout. A flow that fails while the app stayed up is still
   reported as failed. Whenever flows fail, the run's log now also shows `next-dev.log`'s restart lines.
+  A new "Ready in" line counts as the app going down too: `next dev` prints it each time its server
+  comes back, even after a restart that logs no other line.
+- **Patch can send a flow that broke on Scout's environment back to Scout.** When a flow's console shows
+  the app's own requests refused, or its page threw a script cut off mid-restart, and the PR's code
+  couldn't have brought the server down, Patch writes `rerun.json` with that evidence. HQ then re-runs
+  Scout on the flow unchanged. Before, Patch's brief allowed `rerun.json` only for an out-of-date verdict,
+  so a round like this ended with "Patch made no changes".

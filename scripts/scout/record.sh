@@ -50,10 +50,12 @@ print_restarts() {
   lines=$(restart_lines)
   if [ -n "$lines" ]; then sed 's/^/[Scout] next-dev.log: /' <<<"$lines"; else echo "[Scout] next-dev.log has no restart line"; fi
 }
-# Which `next dev` is running and how often it has restarted, taken before a run; went_down compares it after.
-app_mark() { echo "$(cat "$OUT/next-dev.pid" 2>/dev/null):$(grep -scE "$RESTART" "$OUT/next-dev.log")"; }
-# Whether `next dev` went down during the run that began at mark $1: it logged a restart, was started again,
-# ended, or isn't answering now.
+# Which `next dev` is running, how often its server has come up ("Ready in", printed again each time it
+# restarts its server, even when no restart line says why) and how often it logged a restart, taken before a
+# run as pid:readies:restarts; went_down compares it after.
+app_mark() { echo "$(cat "$OUT/next-dev.pid" 2>/dev/null):$(grep -sc 'Ready in' "$OUT/next-dev.log"):$(grep -scE "$RESTART" "$OUT/next-dev.log")"; }
+# Whether `next dev` went down during the run that began at mark $1: its server came up again or it logged a
+# restart, it was started again, it ended, or it isn't answering now.
 went_down() { [ "$(app_mark)" != "$1" ] || [ -s "$OUT/next-dev.exit" ] || ! answers; }
 # The restart lines logged since mark $1. A `next dev` started again since (another pid) has a log of its own,
 # all of it since the mark (start-app.sh sets the old one aside).
