@@ -55,6 +55,13 @@ app_mark() { echo "$(cat "$OUT/next-dev.pid" 2>/dev/null):$(grep -scE "$RESTART"
 # Whether `next dev` went down during the run that began at mark $1: it logged a restart, was started again,
 # ended, or isn't answering now.
 went_down() { [ "$(app_mark)" != "$1" ] || [ -s "$OUT/next-dev.exit" ] || ! answers; }
+# The restart lines logged since mark $1. A `next dev` started again since (another pid) has a log of its own,
+# all of it since the mark (start-app.sh sets the old one aside).
+restarts_since() {
+  local n=${1##*:}
+  [ "$(cat "$OUT/next-dev.pid" 2>/dev/null)" = "${1%%:*}" ] || n=0
+  grep -sE "$RESTART" "$OUT/next-dev.log" | tail -n +$((n + 1))
+}
 
 # Why the app went down, as far as this computer can tell, so a failure names its cause: how `next dev`
 # ended (start-app.sh writes its exit status), or that it is still running with its server gone (Next's
@@ -183,8 +190,9 @@ if [ -n "$down" ]; then
   went_down "$mark" && how="--console --cut-off"
   down=$(unreachable $how)
   if [ -n "$down" ]; then
-    # Taken before ensure_app, which may start the app again and set this log aside.
-    restart=$(restart_lines | tail -1)
+    # Taken before ensure_app, which may start the app again and set this log aside. Only this run's: a
+    # restart the first run logged didn't cause this one's outage.
+    restart=$(restarts_since "$mark" | tail -1)
     ensure_app "during the second recorded run" || true
     broke "The app under test stopped answering at $BASE during the flows, twice (\"$(head -1 <<<"$down")\" failed only because of that${restart:+; next-dev.log: $restart}). That is Scout's environment going down, not a failed flow; see next-dev.log in the run's log."
   fi

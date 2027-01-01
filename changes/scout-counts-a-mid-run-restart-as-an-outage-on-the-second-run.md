@@ -9,5 +9,5 @@
   flow whose console shows the app's requests refused, or whose only problem is a page error of a cut-off
   script ("Invalid or unexpected token", "Unexpected end of input", `ChunkLoadError`), counts as the outage
   too: on the first run it is run again, and on the second the run is reported as broken, with the
-  restart line quoted, so HQ sends it back to Scout. A flow that fails while the app stayed up is still
+  restart line it logged quoted (none from the first run), so HQ sends it back to Scout. A flow that fails while the app stayed up is still
   reported as failed. Whenever flows fail, the run's log now also shows `next-dev.log`'s restart lines.
