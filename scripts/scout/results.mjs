@@ -3,7 +3,7 @@
  * `upload-evidence.mjs` (Agent HQ), so both describe a run the same way.
  */
 import { existsSync, readFileSync } from 'node:fs';
-import { loadSteps, stepsFor } from './steps.mjs';
+import { loadSteps, onlyGrep, stepsFor } from './steps.mjs';
 
 /**
  * Loads every test in run order, or null when Playwright wrote no results. Each row also carries its
@@ -99,6 +99,36 @@ export function unreachable(rows, baseUrl = '', { byConsole = false, cutOff = fa
     if (byConsole && problems.some(lostApp)) return true;
     return cutOff && problems.length > 0 && problems.every((p) => CUT_OFF.test(p));
   });
+}
+
+/**
+ * The `--grep` for record.sh's second pass: every flow that failed in the first (`rows`, from loadTests),
+ * not only the unreachable ones, so a flow that failed beside them for the same outage runs again too.
+ * Those that passed or were skipped stay out: a second full pass compiles every route again and runs into
+ * the same heap limit. With `only` (SCOUT_ONLY_GREP), a flow must match both. '' when none failed.
+ */
+export function retryGrep(rows, only = '') {
+  const failed = onlyGrep([...new Set(rows.filter((r) => r.status !== 'passed' && r.status !== 'skipped').map((r) => r.title))]);
+  return failed && only ? `^(?=.*(?:${only}))(?=.*(?:${failed}))` : failed;
+}
+
+/**
+ * The first pass's report with each test the second pass ran replaced by its second result, so the report
+ * still holds every flow: those that passed the first time stay passed. A test is the same one when its
+ * project, file and titles are.
+ */
+export function mergeRuns(first, second) {
+  const walk = (suite, path, visit) => {
+    const here = [...path, suite.title];
+    return {
+      ...suite,
+      specs: (suite.specs || []).map((spec) => ({ ...spec, tests: (spec.tests || []).map((t) => visit(JSON.stringify([t.projectName, spec.file, ...here, spec.title]), t)) })),
+      suites: (suite.suites || []).map((s) => walk(s, here, visit)),
+    };
+  };
+  const again = new Map();
+  (second?.suites || []).forEach((s) => walk(s, [], (key, t) => again.set(key, t)));
+  return { ...first, suites: (first.suites || []).map((s) => walk(s, [], (key, t) => again.get(key) ?? t)) };
 }
 
 /**

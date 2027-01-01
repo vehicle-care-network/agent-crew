@@ -1,12 +1,12 @@
 // node --test scripts/scout/results.test.mjs
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { brokenRun, coversPr, loadTests, markInPr, scopeOf, statusOf, unreachable } from './results.mjs';
+import { brokenRun, coversPr, loadTests, markInPr, mergeRuns, retryGrep, scopeOf, statusOf, unreachable } from './results.mjs';
 
 const rows = [{ file: 'core/pending-orders.spec.ts' }, { file: 'core/smoke.spec.ts' }, { file: 'pr-12-dates.spec.ts' }, { file: 'features/orders/edit.spec.ts' }];
 
@@ -162,4 +162,99 @@ test('with no results and no report error, the reason comes from what Playwright
   assert.equal(brokenRun({ report: null, exitCode: 1, log: 'Running 0 tests\nError: No tests found\n\n' }), 'Playwright exited with code 1 and wrote no results; its last word: Error: No tests found');
   assert.equal(brokenRun({ report: null, exitCode: 1, log: '' }), 'Playwright exited with code 1 and wrote no results, and printed nothing');
   assert.match(brokenRun({ report: { suites: [] }, exitCode: 0, log: 'done' }), /code 0 and ran no flows; its last word: done/);
+});
+
+// Scout's run on SmogSupport: `next dev` restarted for memory during the first pass, and three flows failed under it.
+const pass = (title, status, extra = {}) => ({ title, tests: [{ projectName: 'desktop', status: status === 'passed' ? 'expected' : 'unexpected', results: [{ status, ...extra }] }] });
+const firstPass = {
+  config: { first: true },
+  suites: [
+    { title: 'core/shop-appointments.spec.ts', file: 'core/shop-appointments.spec.ts', specs: [], suites: [{ title: 'Shop appointments', file: 'core/shop-appointments.spec.ts', specs: [{ ...pass('history lists past appointments', 'failed'), file: 'core/shop-appointments.spec.ts' }, { ...pass('books one', 'passed'), file: 'core/shop-appointments.spec.ts' }] }] },
+    { title: 'core/holiday-hours.spec.ts', file: 'core/holiday-hours.spec.ts', specs: [{ ...pass('closes the shop on a holiday', 'timedOut'), file: 'core/holiday-hours.spec.ts' }, { ...pass('skipped one', 'skipped'), file: 'core/holiday-hours.spec.ts' }] },
+  ],
+  errors: [],
+};
+// Playwright greps "project file describe… title" (with tags after it); `new RegExp(grep, 'i')` is how it reads --grep.
+const grepMatches = (grep, line) => new RegExp(grep, 'i').test(line);
+
+test('the second pass runs every flow that failed in the first, and none that passed or were skipped', () => {
+  const grep = retryGrep([
+    { title: 'Shop appointments › history lists past appointments', status: 'failed' },
+    { title: 'Shop appointments › books one', status: 'passed' },
+    { title: 'Holiday hours › closes the shop', status: 'timedOut' },
+    { title: 'Holiday hours › closes the shop', status: 'failed' },
+    { title: 'Later', status: 'skipped' },
+  ]);
+  assert.ok(grepMatches(grep, 'desktop core/shop-appointments.spec.ts Shop appointments history lists past appointments'));
+  assert.ok(grepMatches(grep, 'mobile core/holiday-hours.spec.ts Holiday hours closes the shop @mobile'));
+  assert.ok(!grepMatches(grep, 'desktop core/shop-appointments.spec.ts Shop appointments books one'));
+  assert.ok(!grepMatches(grep, 'desktop core/later.spec.ts Later'));
+  assert.equal(retryGrep([{ title: 'Smoke', status: 'passed' }]), '');
+});
+
+test('with SCOUT_ONLY_GREP set, the second pass runs only failed flows that grep also names', () => {
+  const grep = retryGrep([{ title: 'Invoices › lists them', status: 'failed' }], 'Fleet.*lists them(?: @mobile)?$');
+  assert.ok(grepMatches(grep, 'desktop core/shop-invoicing.spec.ts Fleet Invoices lists them'));
+  // Failed, but HQ didn't ask for it; asked for, but it didn't fail.
+  assert.ok(!grepMatches(grep, 'desktop core/invoicing.spec.ts Invoices lists them'));
+  assert.ok(!grepMatches(grep, 'desktop core/fleet.spec.ts Fleet Other lists them'));
+});
+
+test('the second pass\'s results replace only the flows it ran, so the first pass\'s passes stay in the report', () => {
+  const secondPass = {
+    config: { second: true },
+    suites: [
+      { title: 'core/shop-appointments.spec.ts', file: 'core/shop-appointments.spec.ts', specs: [], suites: [{ title: 'Shop appointments', file: 'core/shop-appointments.spec.ts', specs: [{ ...pass('history lists past appointments', 'passed'), file: 'core/shop-appointments.spec.ts' }] }] },
+      { title: 'core/holiday-hours.spec.ts', file: 'core/holiday-hours.spec.ts', specs: [{ ...pass('closes the shop on a holiday', 'failed', { error: { message: 'Error: expect(locator).toBeVisible() failed' } }), file: 'core/holiday-hours.spec.ts' }] },
+    ],
+    errors: [],
+  };
+  const out = mkdtempSync(join(tmpdir(), 'scout-merge-'));
+  try {
+    writeFileSync(join(out, 'results.json'), JSON.stringify(mergeRuns(firstPass, secondPass)));
+    assert.deepEqual(
+      loadTests(out).map((t) => [t.title, t.status, t.error]),
+      [
+        ['Shop appointments › history lists past appointments', 'passed', ''],
+        ['Shop appointments › books one', 'passed', ''],
+        ['closes the shop on a holiday', 'failed', 'Error: expect(locator).toBeVisible() failed'],
+        ['skipped one', 'skipped', ''],
+      ],
+    );
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+  // The first pass's other fields are kept, and neither report is changed.
+  assert.deepEqual(mergeRuns(firstPass, secondPass).config, { first: true });
+  assert.equal(firstPass.suites[1].specs[0].tests[0].results[0].status, 'timedOut');
+  // The same title in another project is another flow.
+  const mobile = { suites: [{ title: 'core/holiday-hours.spec.ts', specs: [{ title: 'closes the shop on a holiday', file: 'core/holiday-hours.spec.ts', tests: [{ projectName: 'mobile', status: 'expected', results: [{ status: 'passed' }] }] }] }] };
+  assert.equal(mergeRuns(firstPass, mobile).suites[1].specs[0].tests[0].results[0].status, 'timedOut');
+});
+
+test('second-pass.mjs merges the second pass and its steps over the first pass kept aside', () => {
+  const out = mkdtempSync(join(tmpdir(), 'scout-second-'));
+  const first = join(out, 'first-pass');
+  const cli = (...args) => execFileSync(process.execPath, [fileURLToPath(new URL('./second-pass.mjs', import.meta.url)), ...args], { env: { ...process.env, SCOUT_OUT: out, SCOUT_ONLY_GREP: '' }, encoding: 'utf8' });
+  try {
+    writeFileSync(join(out, 'results.json'), JSON.stringify(firstPass));
+    assert.ok(grepMatches(cli('grep'), 'desktop core/holiday-hours.spec.ts closes the shop on a holiday'));
+    mkdirSync(first);
+    writeFileSync(join(first, 'results.json'), JSON.stringify(firstPass));
+    writeFileSync(join(first, 'steps.json'), JSON.stringify({ version: 1, tests: { 'desktop|shop-appointments.spec.ts|Shop appointments › books one': { status: 'passed', steps: [{ category: 'pw:api', title: 'Click getByRole(\'button\', { name: \'Book\' })' }] } } }));
+    const again = { suites: [{ title: 'core/holiday-hours.spec.ts', specs: [{ ...pass('closes the shop on a holiday', 'passed'), file: 'core/holiday-hours.spec.ts' }] }] };
+    writeFileSync(join(out, 'results.json'), JSON.stringify(again));
+    writeFileSync(join(out, 'steps.json'), JSON.stringify({ version: 1, tests: { 'desktop|holiday-hours.spec.ts|closes the shop on a holiday': { status: 'passed', steps: [] } } }));
+    cli('merge', first);
+    const rows = loadTests(out);
+    assert.deepEqual(rows.map((t) => [t.title, t.status]), [
+      ['Shop appointments › history lists past appointments', 'failed'],
+      ['Shop appointments › books one', 'passed'],
+      ['closes the shop on a holiday', 'passed'],
+      ['skipped one', 'skipped'],
+    ]);
+    assert.deepEqual(rows[1].steps.map((s) => s.text), ['Click the “Book” button']);
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
 });
