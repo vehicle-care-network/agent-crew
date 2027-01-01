@@ -55,6 +55,8 @@ export const coversPr = (test) => !isCore(test) || test.inPr === true;
 /** Chromium's errors for a page that couldn't be opened because nothing was listening, or the server went away. */
 const NO_ANSWER_CODE = /net::ERR_(CONNECTION_REFUSED|CONNECTION_RESET|CONNECTION_CLOSED|EMPTY_RESPONSE|SOCKET_NOT_CONNECTED)/;
 const NO_ANSWER = new RegExp(`${NO_ANSWER_CODE.source} at (\\S+)`);
+/** A page error from a script the dev server cut off while it restarted: a file served half, or a chunk gone. */
+const CUT_OFF = /^page error: .*(Invalid or unexpected token|Unexpected end of input|ChunkLoadError|Loading chunk \S+ failed)/;
 
 /**
  * The flows that failed only because the app under test wasn't answering: a navigation to the app's own
@@ -66,9 +68,14 @@ const NO_ANSWER = new RegExp(`${NO_ANSWER_CODE.source} at (\\S+)`);
  * a request refused or dropped (Chromium's "Failed to load resource: net::ERR_…" names no address, so one
  * naming no other host counts) or a fetch that failed to the app's own address or a path on it. Its
  * assertion then times out, which says nothing about the code. record.sh uses this on the first run only,
- * to decide on a second one; a flow failing again on an app that is up is reported as failed.
+ * to decide on a second one, and on the second only when `next dev` went down during it (below): a flow
+ * failing again on an app that stayed up is reported as failed.
+ *
+ * With `cutOff` (record.sh sets it when `next dev` restarted or went down during the run), a flow whose
+ * only problems are page errors of a script cut off mid-restart (`CUT_OFF`) counts too: its page never ran,
+ * so sign-in or the first click never happened, which says nothing about the code.
  */
-export function unreachable(rows, baseUrl = '', { byConsole = false } = {}) {
+export function unreachable(rows, baseUrl = '', { byConsole = false, cutOff = false } = {}) {
   let origin = '';
   try {
     origin = baseUrl ? new URL(baseUrl).origin : '';
@@ -88,7 +95,9 @@ export function unreachable(rows, baseUrl = '', { byConsole = false } = {}) {
     if (row.status === 'passed' || row.status === 'skipped') return false;
     const url = NO_ANSWER.exec(row.error || '')?.[2];
     if (url && isApp(url)) return true;
-    return byConsole && (row.problems || []).some(lostApp);
+    const problems = row.problems || [];
+    if (byConsole && problems.some(lostApp)) return true;
+    return cutOff && problems.length > 0 && problems.every((p) => CUT_OFF.test(p));
   });
 }
 
