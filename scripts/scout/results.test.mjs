@@ -58,8 +58,45 @@ test('with byConsole, a flow whose console shows the app going away after its pa
   const appUrl = { title: 'Absolute', status: 'failed', error: 'x', problems: ['console: GET http://localhost:3000/api/x net::ERR_CONNECTION_RESET'] };
   const rows = [invoicing, fetchOnly, appUrl];
   assert.deepEqual(unreachable(rows, 'http://localhost:3000', { byConsole: true }).map((r) => r.title), rows.map((r) => r.title));
-  // Without it (record.sh's check after the second run), only a refused first page counts.
+  // Without it (record.sh's check after a second run the app stayed up through), only a refused first page counts.
   assert.deepEqual(unreachable(rows, 'http://localhost:3000'), []);
+});
+
+// Scout's second recorded run on SmogSupport #1472: next dev went down across two flows run back to back.
+const checkIn = {
+  title: 'Check-in lifecycle › check-in completes',
+  status: 'failed',
+  error: 'Error: expect(locator).toBeVisible() failed',
+  problems: ['console: Failed to load resource: net::ERR_CONNECTION_REFUSED', 'console: [NavBar] Error fetching shop data: TypeError: Failed to fetch\n    at send (AuthUtilsClient.ts:84)'],
+};
+const closedDay = {
+  title: 'Holiday hours › shop closes a day, saves, and the closed day is still there after reload',
+  status: 'failed',
+  error: 'Error: expect(page).not.toHaveURL(expected) failed',
+  problems: ['page error: Invalid or unexpected token'],
+};
+
+test("the check-in flow's refused same-origin fetch is the app going away", () => {
+  assert.deepEqual(unreachable([checkIn], 'http://localhost:3000', { byConsole: true }).map((r) => r.title), [checkIn.title]);
+  assert.deepEqual(unreachable([checkIn], 'http://localhost:3000'), []);
+});
+
+test('with cutOff, a flow whose only problem is a script cut off mid-restart is unreachable', () => {
+  const endOfInput = { title: 'Queue', status: 'timedOut', error: 'Test timeout of 90000ms exceeded.', problems: ['page error: Unexpected end of input'] };
+  const chunk = { title: 'Invoices', status: 'failed', error: 'x', problems: ['page error: ChunkLoadError: Loading chunk app/page failed.', 'page error: Invalid or unexpected token'] };
+  const rows = [closedDay, endOfInput, chunk];
+  assert.deepEqual(unreachable(rows, 'http://localhost:3000', { cutOff: true }).map((r) => r.title), rows.map((r) => r.title));
+  // With the app up through the run, record.sh doesn't set cutOff: the same page error is the flow's own failure.
+  assert.deepEqual(unreachable(rows, 'http://localhost:3000', { byConsole: true }), []);
+});
+
+test('with cutOff, a flow with any other problem, or none, is still a failed flow', () => {
+  const alsoServerError = { title: 'Prices', status: 'failed', error: 'x', problems: ['page error: Invalid or unexpected token', 'HTTP 500: POST /api/prices'] };
+  const ownError = { title: 'Totals', status: 'failed', error: 'x', problems: ['page error: TypeError: Cannot read properties of undefined'] };
+  const consoleToken = { title: 'Logs', status: 'failed', error: 'x', problems: ['console: Invalid or unexpected token'] };
+  const quiet = { title: 'Quiet', status: 'failed', error: 'Error: expect(locator).toBeVisible() failed' };
+  const passed = { title: 'Smoke', status: 'passed', error: '', problems: ['page error: Invalid or unexpected token'] };
+  assert.deepEqual(unreachable([alsoServerError, ownError, consoleToken, quiet, passed], 'http://localhost:3000', { byConsole: true, cutOff: true }), []);
 });
 
 test('with byConsole, a real failure with the app up is still a failed flow', () => {
